@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tiroir
+Comment=Open and save dialogs for other apps
+Exec=tiroir chooser
+Icon=tiroir
+Terminal=false
+NoDisplay=true
+StartupWMClass=tiroir-chooser

@@ -1,0 +1,185 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtCore
+
+// The window: one bar across the top, under it the sidebar and the folder
+// pane. The pane's path sits in the bar above its files.
+ApplicationWindow {
+    id: win
+    // A file chooser's window is a dialog, the size of GTK's.
+    width: chooser ? 875 : 1280
+    height: chooser ? 600 : 800
+    minimumWidth: 720
+    minimumHeight: 460
+    visible: true
+    // The backend's title (Home, Trash) is translated in C++, which
+    // retranslating QML doesn't redo, so the language is read here too.
+    title: {
+        translator.language
+        if (chooser && chooser.title.length > 0)
+            return chooser.title
+        return activePane && activePane.paneBackend.title.length > 0 ? activePane.paneBackend.title : "Tiroir"
+    }
+    color: theme.background
+
+    // Rows and tiles start their drags through this.
+    readonly property alias drags: drags
+    FileDrag { id: drags }
+
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.foreground: theme.foreground
+    Material.background: theme.background
+    Material.roundedScale: theme.radius
+
+    // Right-to-left languages mirror the window, its menus and tooltips
+    // included: they live in the window's overlay, outside its other items.
+    // The Translator sets the application's layout direction.
+    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.childrenInherit: true
+
+    // Hyprland sizes a new window only once it's on screen: the first frames
+    // are drawn at the size asked for above (or the compositor's first
+    // guess), then the real size arrives and everything moves. The contents
+    // stay hidden until that size is in, or until it's clear none is coming,
+    // so they first appear where they'll stay. Until then they take no
+    // clicks or keys either, so nothing acts on files no one can see yet.
+    property bool settled: false
+    onSettledChanged: activePane.focusView()
+    property bool drawn: false
+    onFrameSwapped: if (!drawn) { drawn = true; settleTimer.start() }
+    onWidthChanged: if (drawn) settled = true
+    onHeightChanged: if (drawn) settled = true
+    Timer { id: settleTimer; interval: 150; onTriggered: win.settled = true }
+
+    property bool helpVisible: false
+    // The shortcuts take the keyboard while they're shown, and give it back
+    // to the files.
+    onHelpVisibleChanged: {
+        if (helpVisible) {
+            if (help.item)
+                help.item.forceActiveFocus()
+        } else {
+            activePane.focusView()
+        }
+    }
+    // Columns on a first launch; after that, whichever view was used last.
+    property string viewMode: "columns"
+    property real zoom: 1
+
+    // The pane keys, the sidebar and the details go to.
+    property var activePane: leftPane
+    // Exposed separately from `typing` so FolderPane can read chooser state
+    // without a circular binding back through `activePane.typing`.
+    readonly property bool chooserTyping: !!chooserBar.item && chooserBar.item.typing
+    readonly property bool chooserAsking: !!chooserBar.item && chooserBar.item.asking
+    // Whether keys are going into a text field. The pane can go before the
+    // window does when it closes, leaving activePane null.
+    readonly property bool typing: (!!activePane && activePane.typing) || chooserTyping
+
+    // The process works in the folder the window used last shows, for
+    // Omarchy's terminal key to open there.
+    onActiveChanged: if (active && activePane) activePane.paneBackend.keepWorkingDirectory()
+    onActivePaneChanged: if (active && activePane) activePane.paneBackend.keepWorkingDirectory()
+
+    // Remembers the view between launches (~/.config/tiroir/tiroir.conf).
+    Settings {
+        property alias viewMode: win.viewMode
+        property alias zoom: win.zoom
+    }
+
+    Shortcut { sequence: "?"; enabled: !win.typing || win.helpVisible; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Escape"; enabled: win.helpVisible; onActivated: win.helpVisible = false }
+    // Tab moves the keyboard: sidebar, the pane and its details column
+    // (while there's an app to pick there), and around. Shift+Tab goes back.
+    Shortcut { sequence: "Tab"; enabled: !win.typing; onActivated: win.moveKeyboard(1) }
+    Shortcut { sequence: "Shift+Backtab"; enabled: !win.typing; onActivated: win.moveKeyboard(-1) }
+    function moveKeyboard(step) {
+        // A file chooser's bar is the last stop: its name, or its answer.
+        const bar = chooserBar.item
+        // The pane, then its details.
+        const stops = [sidebar, leftPane]
+        const details = []
+        if (leftPane.details && leftPane.details.takesKeyboard) {
+            stops.push(leftPane.details)
+            details.push(leftPane.details)
+        }
+        if (bar)
+            stops.push(bar)
+        const here = sidebar.activeFocus ? sidebar : details.find(d => d.hasKeyboard)
+                     ?? (bar && bar.hasKeyboard ? bar : activePane)
+        const next = stops[(stops.indexOf(here) + step + stops.length) % stops.length]
+        if (next === sidebar)
+            sidebar.focusSidebar()
+        else if (details.includes(next))
+            next.focusKeyboard()
+        else if (next === bar)
+            bar.focusKeyboard()
+        else
+            next.focusView()
+    }
+
+    Item {
+        anchors.fill: parent
+        enabled: win.settled
+        opacity: win.settled ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 100 } }
+        // A file chooser cancels on Escape that nothing inside wanted.
+        Keys.enabled: !!chooser
+        Keys.onEscapePressed: chooser.cancel()
+
+        // The bar across the top; the panes' path bars draw over it.
+        readonly property int barHeight: Math.round(60 * theme.textScale)
+        Rectangle {
+            width: parent.width
+            height: parent.barHeight
+            color: theme.background
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.alpha(theme.foreground, 0.12) }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.bottomMargin: chooserBar.item ? chooserBar.item.barHeight : 0
+            spacing: 0
+
+            Sidebar {
+                id: sidebar
+                pane: win.activePane
+                Layout.topMargin: parent.parent.barHeight
+                Layout.preferredWidth: Math.round(190 * theme.textScale)
+                Layout.fillHeight: true
+            }
+            Rectangle { Layout.topMargin: parent.parent.barHeight; Layout.fillHeight: true; implicitWidth: 1; color: Qt.alpha(theme.foreground, 0.12) }
+
+            FolderPane {
+                id: leftPane
+                barLeft: sidebar.width + 1
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                focus: true
+            }
+        }
+
+        Loader {
+            id: chooserBar
+            anchors.fill: parent
+            active: !!chooser
+            sourceComponent: ChooserBar { pane: win.activePane }
+        }
+
+        Loader {
+            id: help
+            anchors.fill: parent
+            active: win.helpVisible
+            visible: active
+            source: "HelpOverlay.qml"
+            onLoaded: item.forceActiveFocus()
+        }
+        Connections {
+            target: help.item
+            function onDismissed() { win.helpVisible = false }
+        }
+    }
+}

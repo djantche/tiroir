@@ -1,0 +1,81 @@
+# Tiroir: roadmap
+
+yazi's way of moving through files, in Folio's window. Each milestone ends with `bin/test` green, the window checked with `omarchy agent look app`, and its keys listed in the `?` overlay and the README.
+
+Folio's own roadmap, as it stood when forked, is in the upstream history: `git show upstream/main:plans/folio.md`.
+
+## 0. Setup (done)
+
+- Fork of Folio with its history, renamed to Tiroir everywhere, running beside Folio.
+- Pruned yazi sources in `reference/yazi/` as the specification.
+- `AGENTS.md`, this roadmap, CI reading Folio's package recipe for dependencies.
+- Folio's split view removed.
+
+## 1. Key engine
+
+The base everything else plugs into.
+
+- A `KeyMap` in C++ that reads yazi's `keymap.toml`: layers (`mgr`, `tasks`, `spot`, `pick`, `input`, `confirm`, `cmp`, `help`), `keymap`, `prepend_keymap`, `append_keymap`, `on` as one key or a sequence, `run` as one command or a list, `desc`. yazi's preset is the built-in default; `~/.config/tiroir/keymap.toml` is read over it and followed live.
+- yazi's key notation (`<C-a>`, `<S-Enter>`, `<Esc>`, `<Space>`) mapped to Qt key events.
+- A dispatcher that turns `run` strings into calls (`arrow 50%`, `sort mtime --reverse=yes`), with yazi's argument parsing.
+- Which-key: after the first key of a sequence (`g`, `c`, `m`, `,`), a popup lists what can follow, as yazi's `which` does.
+- The `?`/`~`/`F1` help overlay built from the keymap, filterable.
+- Keys go to the engine only when no text field has focus.
+- `main.cpp` learns the template's `OMARCHY_LOOK_KEYS` handling, so `omarchy agent look app --keys "g g j l"` can show the window after a key sequence (Folio's doesn't have it).
+
+## 2. Moving around
+
+- `arrow` (j, k, gg, G, C-u, C-d, C-b, C-f, page keys), `leave`/`enter` (h, l), `back`/`forward` (H, L), `cd`, `follow`, `hidden`, `reveal`, `scrolloff`.
+- yazi's layout as the default view: parent, current and preview columns in `[mgr] ratio` (1:4:3 by default).
+- `sort` (`,` sequences) and `linemode` (`m` sequences), read from and saved like yazi's `[mgr]`.
+- A status line: mode, permissions, size, owner, position `n/total`, selection and yank counts.
+
+## 3. Selecting and yanking
+
+- `toggle` (Space), `toggle_all` (C-a, C-r), `visual_mode` (v, V), `escape` (Esc) with yazi's order: visual mode, then selection, then filter and find.
+- `yank`, `yank --cut`, `unyank`, `paste`, `paste --force`, `link`, `link --relative`, `hardlink`, shown on the items (yanked and cut markers).
+- `remove` (d, to the trash), `remove --permanently` (D, asks first), `create` (a, a trailing `/` makes a folder), `rename` (r, cursor before the extension), `copy` (`c` sequences: path, dirpath, filename, name without extension).
+
+## 4. Tasks
+
+- yazi's task manager (`w`) on top of Folio's `FileOps` queue: every copy, move, link, delete and shell command as a task, with a progress bar, speed, remaining files, cancel (`x`) and inspect (Enter).
+- A compact progress indicator in the status line while tasks run, and a notification when a long one ends with the window in the background.
+
+## 5. Tabs
+
+- `tab_create` (t t), `tab_switch` (1–9, `[`, `]`), `tab_swap` (`{`, `}`), `tab_rename` (t r), `close` (C-c), each tab with its own path, history, selection and view.
+- A tab bar that stays out of the way with a single tab.
+
+## 6. Finding
+
+- `filter` (f), `find` / `find --previous` (/, ?), `find_arrow` (n, N), with `--smart` case.
+- `search` with fd (s) and ripgrep (S) as a virtual folder of results that fills as they arrive, cancelled with C-s.
+- Jumps: zoxide (Z) and fzf (z) in a GUI fuzzy picker rather than a terminal, and `g` sequences (home, config, downloads, trash, `g Space` to type a path).
+- A missing `fd`, `rg`, `fzf` or `zoxide` is reported in the window with the package to install.
+
+## 7. Shell, opening, bulk rename
+
+- `shell` (`;`, `:` blocking) with yazi's `%s`, `%h`, `%d` substitutions, its output in a task.
+- `open` (o, Enter) and `open --interactive` (O, S-Enter) through yazi's `[opener]` and `[open]` rules, falling back to the desktop's default app.
+- `bulk_rename` with selected files: the list opens in `$EDITOR` in Omarchy's terminal, and the result is applied as one undoable task. `bulk_create` (A) the same way.
+
+## 8. Configuration
+
+- `~/.config/tiroir/yazi.toml`: `[mgr]`, `[preview]`, `[opener]`, `[open]`, `[tasks]`, `[which]`, followed live, with errors shown in the window and the defaults kept.
+- `tiroir config check --json` for agents, following Folio's CLI pattern.
+
+## 9. Look
+
+- The geeky side: a monospace status line and which-key, task bars, a dense but quiet layout, still taking every color from the Omarchy theme and every corner from Hyprland's rounding.
+- Checked on light and dark themes, in Danish and in Arabic.
+
+## Decided
+
+- Vim-first: yazi's keys win in the file views, bare letters are commands, narrowing moves to `f`.
+- yazi's three columns are the default view; Folio's columns, list and grid stay.
+- Space toggles the selection; Tab shows the preview (`spot`). Folio's Tab, which moves the keyboard between sidebar, pane and details, moves to another key in milestone 1.
+- Folio's split view is removed (done); tabs replace it.
+
+## Open questions
+
+- **Shipping.** A GitHub repository for Tiroir, and a package (AUR or omarchy-pkgs) once it's usable?

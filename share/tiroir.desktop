@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Tiroir
+GenericName=File Manager
+Comment=Browse, preview and open your files
+Keywords=folder;file manager;explorer;browse;tiroir;
+Exec=tiroir %U
+Icon=tiroir
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+StartupWMClass=tiroir
