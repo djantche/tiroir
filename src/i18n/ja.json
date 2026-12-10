@@ -489,7 +489,6 @@
   "incorrect password": "パスワードが正しくありません",
   "invalid file format": "無効なファイル形式",
   "right-click": "右クリック",
-  "type a name": "名前を入力",
   "unknown error": "不明なエラー",
   "unsupported security scheme": "サポートされていないセキュリティ方式",
   "“%1” already exists in %2.": "“%1” はすでに %2 に存在します。"

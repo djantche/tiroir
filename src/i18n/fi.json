@@ -529,7 +529,6 @@
   "incorrect password": "väärä salasana",
   "invalid file format": "virheellinen tiedostomuoto",
   "right-click": "napsauta oikealla",
-  "type a name": "kirjoita nimi",
   "unknown error": "tuntematon virhe",
   "unsupported security scheme": "ei-tuettu suojausmenetelmä",
   "“%1” already exists in %2.": "“%1” on jo olemassa kohteessa %2."

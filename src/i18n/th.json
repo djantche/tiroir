@@ -489,7 +489,6 @@
   "incorrect password": "รหัสผ่านไม่ถูกต้อง",
   "invalid file format": "รูปแบบไฟล์ไม่ถูกต้อง",
   "right-click": "คลิกขวา",
-  "type a name": "พิมพ์ชื่อ",
   "unknown error": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ",
   "unsupported security scheme": "ไม่รองรับรูปแบบความปลอดภัยนี้",
   "“%1” already exists in %2.": "“%1” มีอยู่ใน %2 แล้ว"

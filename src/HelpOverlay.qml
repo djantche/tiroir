@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import Tiroir 1.0
 
 // Every shortcut, one keypress away (?), in groups: what it does on the
 // left, its keys as keycaps on the right. The groups flow into as many
@@ -36,7 +37,25 @@ Rectangle {
     // names (Shift, Alt, Ctrl) stay as they are in every language.
     // The preview window gives its own, in the same form.
     readonly property bool mirrored: LayoutMirroring.enabled
-    property var groups: [
+    // yazi's keys first, from the keymap as it is now (a keymap.toml of the
+    // user's included), each with yazi's own description, its keys merged
+    // where several do the same. Reading KeyMap.error ties it to the
+    // keymap's changes.
+    readonly property var keymapGroup: {
+        KeyMap.error
+        const rows = []
+        const byDesc = {}
+        for (const b of KeyMap.bindings("mgr")) {
+            const desc = b.desc || b.run
+            if (!(desc in byDesc)) {
+                byDesc[desc] = [desc, []]
+                rows.push(byDesc[desc])
+            }
+            byDesc[desc][1].push(b.on)
+        }
+        return { title: qsTr("yazi's keys"), shortcuts: rows }
+    }
+    property var groups: [keymapGroup,
         { title: qsTr("Moving around"), shortcuts: [
             [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
             [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
@@ -47,10 +66,10 @@ Rectangle {
             [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
             [qsTr("Go home"), [["Alt", "Home"]]],
             [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
-            [qsTr("Show only what matches, as you type"), [["~" + qsTr("type a name")]]],
-            [qsTr("Search this folder and below"), [["/"]]],
-            [qsTr("Search by extension, alone or after a name"), [["/", "~ext:jpg,png"]]],
-            [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
+            [qsTr("Show only what matches, as you type"), [["f"]]],
+            [qsTr("Search this folder and below"), [["s"]]],
+            [qsTr("Search by extension, alone or after a name"), [["s", "~ext:jpg,png"]]],
+            [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]]
         ]},
         { title: qsTr("Selecting"), shortcuts: [
             [qsTr("Select a range"), [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"]]],
@@ -62,12 +81,12 @@ Rectangle {
         { title: qsTr("Files"), shortcuts: [
             [qsTr("Copy, cut, paste"), [["Ctrl", "C"], ["Ctrl", "X"], ["Ctrl", "V"]]],
             [qsTr("Copy the path as text"), [["Ctrl", "Shift", "C"]]],
-            [qsTr("Rename"), [["F2"]]],
+            [qsTr("Rename"), [["r"], ["F2"]]],
             [qsTr("Duplicate"), [["Ctrl", "Shift", "D"]]],
             [qsTr("New folder"), [["Ctrl", "Shift", "N"]]],
-            [qsTr("Preview the selected file"), [["Space"]]],
-            [qsTr("Move to the trash"), [["Delete"]]],
-            [qsTr("Delete permanently (asks first)"), [["Shift", "Delete"]]],
+            [qsTr("Preview the selected file"), [["Tab"]]],
+            [qsTr("Move to the trash"), [["d"], ["Delete"]]],
+            [qsTr("Delete permanently (asks first)"), [["D"], ["Shift", "Delete"]]],
             [qsTr("Undo / redo"), [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]]],
             [qsTr("Pin or unpin the folder"), [["Ctrl", "P"]]],
             [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
@@ -77,15 +96,15 @@ Rectangle {
         { title: qsTr("View"), shortcuts: [
             [qsTr("Columns, list or grid"), [["Ctrl", "1"], ["Ctrl", "2"], ["Ctrl", "3"]]],
             [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
-            [qsTr("Next or previous sort order"), [["Ctrl", "S"], ["Ctrl", "Shift", "S"]]],
+            [qsTr("Next or previous sort order"), [["Ctrl", "Shift", "S"]]],
             [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
-            [qsTr("Show hidden files"), [["Ctrl", "H"]]],
+            [qsTr("Show hidden files"), [["."], ["Ctrl", "H"]]],
             [qsTr("Reload"), [["F5"]]]
         ]},
         { title: qsTr("Window"), shortcuts: [
             [qsTr("New window"), [["Ctrl", "N"]]],
             [qsTr("Unpin from the sidebar"), [["Delete"]]],
-            [qsTr("Show these shortcuts"), [["?"]]]
+            [qsTr("Show these shortcuts"), [["~"], ["F1"]]]
         ]}
     ]
 
@@ -258,7 +277,8 @@ Rectangle {
     component Key: Item {
         id: key
         required property string modelData
-        readonly property bool word: modelData.startsWith("~")
+        // "~" alone is yazi's help key, not a word.
+        readonly property bool word: modelData.startsWith("~") && modelData.length > 1
         implicitWidth: word ? said.implicitWidth : Math.max(Math.round(24 * theme.textScale), cap.implicitWidth + Math.round(14 * theme.textScale))
         implicitHeight: Math.round(22 * theme.textScale)
         Rectangle {

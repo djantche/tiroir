@@ -93,6 +93,28 @@ FocusScope {
     // The preview's ↑ and ↓: the row above or below in the current column.
     function stepRow(direction) { direction < 0 ? here.decrementCurrentIndex() : here.incrementCurrentIndex() }
     function menuAnchor() { return here.currentItem }
+    // For yazi's commands (FolderPane.runCommand), on the current column: how
+    // many rows, a screenful, moving the cursor with the selection following
+    // it or leaving the selection as it is, and adding or removing the
+    // cursor's item.
+    readonly property int rowCount: here.count
+    readonly property int pageRows: selecting.pageStep
+    function moveCursor(row, keepSelection) {
+        if (row < 0 || row >= here.count)
+            return
+        if (keepSelection) {
+            selecting.moveTo(row)
+            here.positionViewAtIndex(row, ListView.Contain)
+        } else {
+            select(row, false)
+        }
+    }
+    function toggleCursor() {
+        if (here.currentIndex < 0)
+            return
+        backend.folder.toggleSelected(here.currentIndex)
+        selecting.setAnchor(here.currentIndex)
+    }
 
     // Every column has a menu: on an item there, or on the column's folder.
     signal contextMenu(var item, string folder, point at)

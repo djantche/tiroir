@@ -11,9 +11,11 @@ Folio's own roadmap, as it stood when forked, is in the upstream history: `git s
 - `AGENTS.md`, this roadmap, CI reading Folio's package recipe for dependencies.
 - Folio's split view removed.
 
-## 1. Key engine
+## 1. Key engine (done)
 
-The base everything else plugs into.
+`KeyMap` (preset + `~/.config/tiroir/keymap.toml`, live, errors shown), `KeyEngine` (chords, which-key popup, ahead of every Shortcut; arrows, Home, End and page keys left to Folio's views), the help built from the keymap, `look --keys`, and these commands mapped onto Folio: arrow, leave, enter, back, forward, cd, hidden, open, spot (Tab), escape, toggle (Space marks), toggle_all, yank, paste, remove, rename, filter (f), plugin fd (s), help (~, F1), quit/close. Others say they aren't there yet. F6 moves the keyboard between sidebar, files and details; a file chooser's filters are Ctrl+Shift+F. Space's marking is interim until the selection works as yazi's (milestone 3).
+
+What was planned:
 
 - A `KeyMap` in C++ that reads yazi's `keymap.toml`: layers (`mgr`, `tasks`, `spot`, `pick`, `input`, `confirm`, `cmp`, `help`), `keymap`, `prepend_keymap`, `append_keymap`, `on` as one key or a sequence, `run` as one command or a list, `desc`. yazi's preset is the built-in default; `~/.config/tiroir/keymap.toml` is read over it and followed live.
 - yazi's key notation (`<C-a>`, `<S-Enter>`, `<Esc>`, `<Space>`) mapped to Qt key events.

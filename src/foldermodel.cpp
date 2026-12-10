@@ -2294,6 +2294,14 @@ void FolderModel::selectAll() {
     setSelected(paths);
 }
 
+void FolderModel::invertSelection() {
+    QSet<QString> paths;
+    for (const Entry &e : m_entries)
+        if (!m_selected.contains(e.path))
+            paths.insert(e.path);
+    setSelected(paths);
+}
+
 void FolderModel::clearSelection() {
     setSelected({});
 }

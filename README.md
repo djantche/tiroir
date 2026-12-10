@@ -18,21 +18,32 @@ Tiroir has just been forked: for now it behaves as Folio does, and yazi's keys a
 
 ## Keys
 
+Tiroir is vim-first: over the files every key means what it means in [yazi](https://yazi-rs.github.io/docs/quick-start), and yazi's keymap wins over any other shortcut. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste files, as in any file manager. `~` or F1 lists them all, from the keymap as it is.
+
 | Key | Does |
 | --- | --- |
-| Arrows, ⏎ | Move, open |
-| Space | Preview |
-| Backspace, Alt+← / Alt+→ | Up, back, forward |
+| j / k, gg / G, Ctrl+U / Ctrl+D | Move, top and bottom, half a page |
+| h / l, H / L | Parent folder / into a folder, back / forward |
+| g then h, c, d | Home, ~/.config, ~/Downloads (a popup shows what can follow) |
+| ⏎ or o, O | Open, open with |
+| Tab | Preview |
+| Space, Ctrl+A, Ctrl+R, Esc | Mark, select all, invert, let go |
+| y / x / p, Ctrl+C / X / V | Copy, cut, paste |
+| d / D | Move to the trash / delete permanently |
+| r | Rename |
+| . | Hidden files |
+| f / s | Filter this folder / search here and below |
+| q | Close the window |
+| Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
 | Ctrl+L | Type a path |
-| Type a name | Show only what matches here |
-| / | Search here and below |
-| Ctrl+C / X / V | Copy, cut, paste |
-| F2, Delete | Rename, move to the trash |
-| Ctrl+Shift+N | New folder |
-| Ctrl+P | Pin the folder |
-| Ctrl+N | New window |
-| Tab, Shift+Tab | Sidebar, panes and details |
-| ? | Every other shortcut |
+| Ctrl+Shift+N, Ctrl+P, Ctrl+N | New folder, pin the folder, new window |
+| F6, Shift+F6 | Sidebar, files and details |
+
+What yazi does that Tiroir doesn't yet says so in the window when its key is pressed.
+
+### Your own keys
+
+`~/.config/tiroir/keymap.toml` is read over yazi's keymap the way yazi reads `~/.config/yazi/keymap.toml` (`keymap`, `prepend_keymap`, `append_keymap`), and followed as it's saved, so `cp ~/.config/yazi/keymap.toml ~/.config/tiroir/` works. A mistake in it is shown with its line, and yazi's own keymap stays in place.
 
 ## Open and save dialogs
 
@@ -44,7 +55,7 @@ default=hyprland;gtk
 org.freedesktop.impl.portal.FileChooser=tiroir
 ```
 
-Then `systemctl --user restart xdg-desktop-portal`. A dialog is then a Tiroir window, with a bar along the bottom for the name to save under, Cancel and the button that answers. When the app offers a choice of filters (Images, All files), they're under the funnel beside the view buttons, or Ctrl+F. ⏎ on a file or a double click picks it, Ctrl+⏎ answers from anywhere, and Escape or closing the window cancels.
+Then `systemctl --user restart xdg-desktop-portal`. A dialog is then a Tiroir window, with a bar along the bottom for the name to save under, Cancel and the button that answers. When the app offers a choice of filters (Images, All files), they're under the funnel beside the view buttons, or Ctrl+Shift+F. ⏎ on a file or a double click picks it, Ctrl+⏎ answers from anywhere, and Escape or closing the window cancels.
 
 Its windows have their own app id, `tiroir-chooser`, and open at 875×600, the size Omarchy gives its floating windows. To float and center them the way Omarchy does GTK's dialogs, add this to `~/.config/hypr/hyprland.lua`:
 

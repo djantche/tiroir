@@ -31,6 +31,7 @@
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
   "%1: %2": "%1 : %2",
+  "%1 isn't in Tiroir yet": "%1 n’est pas encore dans Tiroir",
   "%Ln items": {
     "one": "%Ln élément",
     "many": "%Ln éléments",
@@ -569,8 +570,8 @@
   "incorrect password": "mot de passe incorrect",
   "invalid file format": "format de fichier non valide",
   "right-click": "clic droit",
-  "type a name": "saisir un nom",
   "unknown error": "erreur inconnue",
   "unsupported security scheme": "schéma de sécurité non pris en charge",
+  "yazi's keys": "Touches de yazi",
   "“%1” already exists in %2.": "« %1 » existe déjà dans %2."
 }

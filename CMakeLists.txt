@@ -30,6 +30,8 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+# yazi's keymap.toml and yazi.toml.
+pkg_check_modules(TOMLPP REQUIRED IMPORTED_TARGET tomlplusplus)
 pkg_check_modules(WAYLAND_CLIENT IMPORTED_TARGET wayland-client)
 find_package(ZLIB REQUIRED)
 
@@ -41,7 +43,7 @@ add_library(tiroir_core STATIC ${tiroir_sources})
 target_include_directories(tiroir_core PUBLIC src)
 target_link_libraries(tiroir_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Concurrent
-  PkgConfig::GIO PkgConfig::FONTCONFIG ZLIB::ZLIB)
+  PkgConfig::GIO PkgConfig::FONTCONFIG PkgConfig::TOMLPP ZLIB::ZLIB)
 if(WAYLAND_CLIENT_FOUND AND TARGET Qt6::GuiPrivate)
   target_link_libraries(tiroir_core PUBLIC Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
   target_compile_definitions(tiroir_core PRIVATE TIROIR_WAYLAND_FOREIGN=1)
@@ -81,7 +83,7 @@ file(GLOB tiroir_i18n_files CONFIGURE_DEPENDS src/i18n/*.json)
 qt_add_resources(tiroir_core "tiroir_assets"
   PREFIX "/"
   BASE src
-  FILES src/omarchy.svg ${tiroir_i18n_files}
+  FILES src/omarchy.svg src/keymap-default.toml src/keymap-tiroir.toml ${tiroir_i18n_files}
 )
 
 add_executable(tiroir src/main.cpp)
@@ -118,6 +120,7 @@ if(BUILD_TESTING)
   tiroir_add_test(NAME test_theme_chooser SOURCES tests/test_theme_chooser.cpp)
   add_dependencies(test_theme_chooser tiroir)
   tiroir_add_test(NAME test_i18n SOURCES tests/test_i18n.cpp)
+  tiroir_add_test(NAME test_keys SOURCES tests/test_keys.cpp)
 endif()
 
 # `cmake --install build` (with DESTDIR for a package) puts Tiroir where a

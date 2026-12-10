@@ -1,0 +1,371 @@
+#include "test_helpers.h"
+
+#include <QSignalSpy>
+
+// yazi's keymap and the engine that runs it: the notation, the preset and a
+// user's keymap.toml read over it, chords and which-key, and the keys
+// driving the real window.
+class KeysTests : public TiroirTestBase {
+    Q_OBJECT
+
+private:
+    static QStringList names(const QVariantList &commands)
+    {
+        QStringList out;
+        for (const QVariant &c : commands)
+            out << c.toMap().value("run").toString();
+        return out;
+    }
+
+private slots:
+    void keyNotationIsYazis()
+    {
+        QCOMPARE(KeyMap::normalizeKey("j"), QString("j"));
+        QCOMPARE(KeyMap::normalizeKey("G"), QString("G"));
+        QCOMPARE(KeyMap::normalizeKey("~"), QString("~"));
+        QCOMPARE(KeyMap::normalizeKey("<Space>"), QString("<Space>"));
+        QCOMPARE(KeyMap::normalizeKey("<space>"), QString("<Space>"));
+        QCOMPARE(KeyMap::normalizeKey("<S-Space>"), QString("<S-Space>"));
+        QCOMPARE(KeyMap::normalizeKey("<c-a>"), QString("<C-a>"));
+        QCOMPARE(KeyMap::normalizeKey("<C-S-a>"), QString("<C-A>"));
+        QCOMPARE(KeyMap::normalizeKey("<C-A>"), QString("<C-A>"));
+        QCOMPARE(KeyMap::normalizeKey("<S-a>"), QString("A"));
+        QCOMPARE(KeyMap::normalizeKey("<C-->"), QString("<C-->"));
+        QCOMPARE(KeyMap::normalizeKey("<C-[>"), QString("<C-[>"));
+        QCOMPARE(KeyMap::normalizeKey("<S-Enter>"), QString("<S-Enter>"));
+        QCOMPARE(KeyMap::normalizeKey("<esc>"), QString("<Esc>"));
+        QCOMPARE(KeyMap::normalizeKey("<F12>"), QString("<F12>"));
+        QCOMPARE(KeyMap::normalizeKey("<A-PageUp>"), QString("<A-PageUp>"));
+        QCOMPARE(KeyMap::normalizeKey("<Nope-x>"), QString());
+        QCOMPARE(KeyMap::normalizeKey(""), QString());
+    }
+
+    void keyPressesNameTheirKey()
+    {
+        QCOMPARE(KeyMap::keyName(Qt::Key_J, Qt::NoModifier, "j"), QString("j"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_G, Qt::ShiftModifier, "G"), QString("G"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_AsciiTilde, Qt::ShiftModifier, "~"), QString("~"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Question, Qt::ShiftModifier, "?"), QString("?"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_D, Qt::ControlModifier, "\x04"), QString("<C-d>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier, "\x01"), QString("<C-A>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Minus, Qt::ControlModifier, ""), QString("<C-->"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Space, Qt::NoModifier, " "), QString("<Space>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Return, Qt::ShiftModifier, "\r"), QString("<S-Enter>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Escape, Qt::NoModifier, "\x1b"), QString("<Esc>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Backtab, Qt::ShiftModifier, ""), QString("<S-Tab>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_F1, Qt::NoModifier, ""), QString("<F1>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_B, Qt::AltModifier, ""), QString("<A-b>"));
+        QCOMPARE(KeyMap::keyName(Qt::Key_Shift, Qt::ShiftModifier, ""), QString());
+    }
+
+    void commandsAreTakenApart()
+    {
+        QVariantMap c = KeyMap::parseCommand("sort mtime --reverse=yes", "mgr");
+        QCOMPARE(c.value("name").toString(), QString("sort"));
+        QCOMPARE(c.value("layer").toString(), QString("mgr"));
+        QCOMPARE(c.value("args").toStringList(), QStringList{"mtime"});
+        QCOMPARE(c.value("opts").toMap().value("reverse").toString(), QString("yes"));
+
+        c = KeyMap::parseCommand("arrow -50%", "mgr");
+        QCOMPARE(c.value("args").toStringList(), QStringList{"-50%"});
+
+        c = KeyMap::parseCommand("shell --block --interactive", "mgr");
+        QVERIFY(c.value("opts").toMap().value("block").toBool());
+        QVERIFY(c.value("opts").toMap().value("interactive").toBool());
+
+        c = KeyMap::parseCommand("tasks:show", "mgr");
+        QCOMPARE(c.value("layer").toString(), QString("tasks"));
+        QCOMPARE(c.value("name").toString(), QString("show"));
+
+        c = KeyMap::parseCommand("cd '~/My Files'", "mgr");
+        QCOMPARE(c.value("args").toStringList(), QStringList{"~/My Files"});
+    }
+
+    void presetIsYazis()
+    {
+        QTemporaryDir dir;
+        KeyMap keymap(dir.path());
+        QVERIFY2(keymap.error().isEmpty(), qPrintable(keymap.error()));
+        const QList<Chord> mgr = keymap.chords("mgr");
+        QVERIFY(mgr.size() > 100);
+        const auto find = [&](const QStringList &on) {
+            for (const Chord &c : mgr)
+                if (c.on == on)
+                    return c.run;
+            return QStringList();
+        };
+        QCOMPARE(find({"j"}), QStringList{"arrow next"});
+        QCOMPARE(find({"g", "g"}), QStringList{"arrow top"});
+        QCOMPARE(find({"<C-a>"}), QStringList{"toggle_all --state=on"});
+        QCOMPARE(find({"<Space>"}), (QStringList{"toggle", "arrow 1"}));
+        // Tiroir's own keys over yazi's: the clipboard's, not close.
+        QCOMPARE(find({"<C-c>"}), QStringList{"yank"});
+        QCOMPARE(find({"<C-x>"}), QStringList{"yank --cut"});
+        QCOMPARE(find({"<C-v>"}), QStringList{"paste"});
+        int closes = 0;
+        for (const Chord &c : mgr)
+            closes += c.on == QStringList{"<C-c>"};
+        QCOMPARE(closes, 1);
+        QVERIFY(!keymap.chords("tasks").isEmpty());
+        QVERIFY(!keymap.chords("input").isEmpty());
+    }
+
+    void userKeymapIsReadOverThePresetAndFollowed()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("keymap.toml"), R"(
+[mgr]
+prepend_keymap = [
+    { on = "j", run = "arrow 2", desc = "Two down" },
+    { on = [ "g", "w" ], run = "cd ~/Work" },
+]
+append_keymap = [
+    { on = "k", run = "arrow -5" },
+    { on = "<C-y>", run = "plugin custom" },
+]
+)");
+        KeyMap keymap(dir.path());
+        QVERIFY2(keymap.error().isEmpty(), qPrintable(keymap.error()));
+        const QList<Chord> mgr = keymap.chords("mgr");
+        // Prepended first, and the preset's own `j` dropped for it.
+        QCOMPARE(mgr.first().on, QStringList{"j"});
+        QCOMPARE(mgr.first().run, QStringList{"arrow 2"});
+        int js = 0, ks = 0;
+        bool appended = false;
+        for (const Chord &c : mgr) {
+            js += c.on == QStringList{"j"};
+            if (c.on == QStringList{"k"}) {
+                ++ks;
+                QCOMPARE(c.run, QStringList{"arrow prev"});
+            }
+            appended = appended || c.on == QStringList{"<C-y>"};
+        }
+        QCOMPARE(js, 1);
+        // An appended chord the preset has already is dropped.
+        QCOMPARE(ks, 1);
+        QVERIFY(appended);
+        QCOMPARE(mgr.last().on, QStringList{"<C-y>"});
+
+        // Saved again (as an editor does, replacing the file), it's read again.
+        QSignalSpy changed(&keymap, &KeyMap::changed);
+        write(dir.filePath("keymap.toml.new"), R"(
+[mgr]
+keymap = [ { on = "x", run = "quit" } ]
+)");
+        QVERIFY(QFile::remove(dir.filePath("keymap.toml")));
+        QVERIFY(QFile::rename(dir.filePath("keymap.toml.new"), dir.filePath("keymap.toml")));
+        QTRY_VERIFY(!changed.isEmpty());
+        QTRY_COMPARE(keymap.chords("mgr").size(), 1);
+        QCOMPARE(keymap.chords("mgr").first().run, QStringList{"quit"});
+        // Other layers keep the preset's.
+        QVERIFY(keymap.chords("tasks").size() > 1);
+    }
+
+    void aBrokenKeymapSaysWhyAndKeepsThePreset()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("keymap.toml"), "[mgr]\nprepend_keymap = [ { on = \"<Bogus-x>\", run = \"quit\" } ]\n");
+        KeyMap keymap(dir.path());
+        QVERIFY(keymap.error().contains("unknown key"));
+        QVERIFY(keymap.error().contains("keymap.toml:2"));
+        QVERIFY(keymap.chords("mgr").size() > 100);
+
+        write(dir.filePath("keymap.toml"), "[mgr\n");
+        QTRY_VERIFY(keymap.error().contains("keymap.toml:1"));
+        QVERIFY(keymap.chords("mgr").size() > 100);
+
+        QVERIFY(QFile::remove(dir.filePath("keymap.toml")));
+        QTRY_VERIFY(keymap.error().isEmpty());
+    }
+
+    void engineRunsChordsAndWaitsOnLongerOnes()
+    {
+        QTemporaryDir dir;
+        KeyMap keymap(dir.path());
+        KeyEngine engine;
+        engine.setKeyMap(&keymap);
+        QSignalSpy triggered(&engine, &KeyEngine::triggered);
+
+        // One key, one chord.
+        QVERIFY(engine.press("j"));
+        QCOMPARE(names(triggered.takeFirst().first().toList()), QStringList{"arrow next"});
+        QVERIFY(engine.press("<Space>"));
+        QCOMPARE(names(triggered.takeFirst().first().toList()), (QStringList{"toggle", "arrow 1"}));
+
+        // g waits, listing what can follow, and the next key finishes it.
+        QVERIFY(engine.press("g"));
+        QVERIFY(triggered.isEmpty());
+        QCOMPARE(engine.pending(), QString("g"));
+        QStringList next;
+        for (const QVariant &c : engine.candidates())
+            next << c.toMap().value("keys").toString();
+        QVERIFY(next.contains("g") && next.contains("h") && next.contains("<Space>"));
+        QVERIFY(engine.wants("q"));
+        QVERIFY(engine.press("h"));
+        QCOMPARE(names(triggered.takeFirst().first().toList()), QStringList{"cd ~"});
+        QCOMPARE(engine.pending(), QString());
+
+        // A key no chord goes on with lets go of it, running nothing.
+        QVERIFY(engine.press("g"));
+        QVERIFY(engine.press("x"));
+        QVERIFY(triggered.isEmpty());
+        QCOMPARE(engine.pending(), QString());
+        QVERIFY(engine.candidates().isEmpty());
+
+        // Keys no chord starts aren't taken; nor are those passed through.
+        QVERIFY(!engine.wants("<C-F12>"));
+        QVERIFY(engine.wants("<Up>"));
+        engine.setPassThrough({"<Up>"});
+        QVERIFY(!engine.wants("<Up>"));
+        QVERIFY(!engine.press("<Up>"));
+
+        // Disabled, it takes nothing, and drops a chord under way.
+        QVERIFY(engine.press("g"));
+        engine.setEnabled(false);
+        QCOMPARE(engine.pending(), QString());
+        QVERIFY(!engine.press("j"));
+        QVERIFY(triggered.isEmpty());
+    }
+
+    void yazisKeysDriveTheWindow()
+    {
+        QTemporaryDir dir;
+        // Folders mixed in, as Folio sorts by default: the folder comes last.
+        for (const char *name : {"a.txt", "b.txt", "c.txt", "d.txt"})
+            write(dir.filePath(name), "x");
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        write(dir.filePath("sub/inner.txt"), "x");
+        write(dir.filePath(".hidden"), "x");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 5);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursor = [&] { return f.pane->property("currentIndex").toInt(); };
+        const auto cursorName = [&] { return m->get(cursor()).value("name").toString(); };
+        QTRY_COMPARE(cursor(), 0);
+        QCOMPARE(cursorName(), QString("a.txt"));
+
+        // j and k move, and wrap around the ends.
+        typeText(f.window, "jj");
+        QTRY_COMPARE(cursor(), 2);
+        typeText(f.window, "k");
+        QTRY_COMPARE(cursor(), 1);
+        typeText(f.window, "kk");
+        QTRY_COMPARE(cursor(), 4);
+        // gg and G go to the ends, gg through the which-key popup.
+        typeText(f.window, "g");
+        QQuickItem *which = findVisibleItem(f.window->contentItem(), [](QQuickItem *item) {
+            return item->objectName() == "whichKey";
+        });
+        QVERIFY(which);
+        QTRY_VERIFY(which->isVisible());
+        typeText(f.window, "g");
+        QTRY_COMPARE(cursor(), 0);
+        QTRY_VERIFY(!which->isVisible());
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursor(), 4);
+
+        // Space marks the cursor's item and steps on; moving keeps the marks.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursor(), 0);
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursor(), 1);
+        QTest::keyClick(f.window, Qt::Key_Space);
+        QTRY_COMPARE(cursor(), 2);
+        QTest::keyClick(f.window, Qt::Key_Space);
+        QTRY_COMPARE(m->selectedCount(), 2);
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursor(), 4);
+        QCOMPARE(m->selectedPaths(), (QStringList{dir.filePath("b.txt"), dir.filePath("c.txt")}));
+        // Ctrl+R inverts, Ctrl+A selects all, Escape lets go of a selection of several.
+        QTest::keyClick(f.window, Qt::Key_R, Qt::ControlModifier);
+        QTRY_COMPARE(m->selectedPaths(), (QStringList{dir.filePath("a.txt"), dir.filePath("d.txt"), dir.filePath("sub")}));
+        QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
+        QTRY_COMPARE(m->selectedCount(), 5);
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(m->selectedCount(), 1);
+
+        // . shows hidden files and hides them again.
+        typeText(f.window, ".");
+        QTRY_COMPARE(m->count(), 6);
+        typeText(f.window, ".");
+        QTRY_COMPARE(m->count(), 5);
+
+        // l goes into the folder under the cursor, h back out to it, H and L
+        // through history.
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "l");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
+        typeText(f.window, "h");
+        QTRY_COMPARE(f.backend->path(), dir.path());
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "H");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
+        typeText(f.window, "L");
+        QTRY_COMPARE(f.backend->path(), dir.path());
+
+        // f opens the filter.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        typeText(f.window, "fc");
+        QTRY_COMPARE(m->narrow(), QString("c"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(m->narrow(), QString());
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // What Tiroir doesn't do yet is said, not ignored.
+        auto *said = f.pane->findChild<QQuickItem *>(QStringLiteral("sortSaid"));
+        QVERIFY(said);
+        typeText(f.window, "w");
+        QTRY_VERIFY(said->isVisible());
+        QVERIFY(said->property("text").toString().contains("tasks:show"));
+
+        // ~ opens the help, and while it's up the keys are its own.
+        const int before = cursor();
+        typeText(f.window, "~");
+        QTRY_VERIFY(f.window->property("helpVisible").toBool());
+        typeText(f.window, "j");
+        QCOMPARE(cursor(), before);
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!f.window->property("helpVisible").toBool());
+    }
+
+    void clipboardKeysCopyCutAndPasteFiles()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 3);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+
+        // Ctrl+C copies the file under the cursor, and leaves the window open.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("a.txt"));
+        QTest::keyClick(f.window, Qt::Key_C, Qt::ControlModifier);
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursorName(), QString("b.txt"));
+        // Ctrl+X cuts the next, which then moves rather than copies.
+        QTest::keyClick(f.window, Qt::Key_X, Qt::ControlModifier);
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "l");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(QFile::exists(dir.filePath("sub/b.txt")));
+        QTRY_VERIFY(!QFile::exists(dir.filePath("b.txt")));
+        QVERIFY(QFile::exists(dir.filePath("a.txt")));
+        QVERIFY(!QFile::exists(dir.filePath("sub/a.txt")));
+        QVERIFY(f.window->isVisible());
+    }
+};
+
+QTEST_MAIN(KeysTests)
+#include "test_keys.moc"

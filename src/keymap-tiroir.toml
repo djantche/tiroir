@@ -1,0 +1,11 @@
+# Tiroir's own keys, read over yazi's preset (src/keymap-default.toml) and
+# under the user's ~/.config/tiroir/keymap.toml, the same way as that file.
+# A graphical file manager's clipboard keys mean what they mean everywhere,
+# so Ctrl+C no longer closes the window as it does in yazi's terminal.
+
+[mgr]
+prepend_keymap = [
+	{ on = "<C-c>", run = "yank",       desc = "Copy the selected files" },
+	{ on = "<C-x>", run = "yank --cut", desc = "Cut the selected files" },
+	{ on = "<C-v>", run = "paste",      desc = "Paste the copied or cut files" },
+]

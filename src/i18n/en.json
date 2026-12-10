@@ -31,6 +31,7 @@
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
   "%1: %2": "%1: %2",
+  "%1 isn't in Tiroir yet": "%1 isn't in Tiroir yet",
   "%Ln items": {
     "one": "%Ln item",
     "other": "%Ln items"
@@ -529,8 +530,8 @@
   "incorrect password": "incorrect password",
   "invalid file format": "invalid file format",
   "right-click": "right-click",
-  "type a name": "type a name",
   "unknown error": "unknown error",
   "unsupported security scheme": "unsupported security scheme",
+  "yazi's keys": "yazi's keys",
   "“%1” already exists in %2.": "“%1” already exists in %2."
 }

@@ -205,7 +205,6 @@ FocusScope {
             backend.showMessage(problem)
     }
 
-    Shortcut { sequence: "Space"; enabled: pane.fileKeys; onActivated: backend.togglePreview(pane.current.path || "") }
     Shortcut { sequences: [StandardKey.Copy]; enabled: pane.fileKeys; onActivated: fileOps.copy(pane.selectedPaths()) }
     // Ctrl+X alone: StandardKey.Cut is Shift+Delete too on Linux, which
     // deletes for good here.
@@ -277,16 +276,155 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: pane.viewKeys; onActivated: pane.stepSort(-1) }
     Shortcut { sequence: "Ctrl+Alt+S"; enabled: pane.viewKeys; onActivated: pane.toggleFoldersFirst() }
     Shortcut { sequences: ["F5", "Refresh"]; enabled: pane.viewKeys; onActivated: { backend.folder.reload(); places.refresh(); plugins.refresh() } }
-    // A letter or a digit typed over the files narrows the folder to the
-    // items whose names have what's typed (see PathBar.narrowBy). Whatever
-    // the view leaves (it takes the arrows and paging) comes up to here.
-    Keys.onPressed: (event) => {
-        if (!pane.keys || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+    // yazi's commands, as the window's KeyEngine runs them from the keymap
+    // (each as KeyMap::parseCommand takes it apart). Tiroir is vim-first: a
+    // bare letter is a command, never typed into a filter (that's `f`).
+    // What Tiroir can't do yet is said in the window rather than ignored.
+    function runCommands(commands) {
+        for (const command of commands)
+            runCommand(command)
+    }
+    function runCommand(command) {
+        const args = command.args
+        const opts = command.opts
+        if (command.layer !== "mgr") {
+            notYet(command)
             return
-        if (backend.folder.startsNarrowing(event.text)) {
-            pathBar.narrowBy(event.text)
-            event.accepted = true
         }
+        switch (command.name) {
+        case "arrow": arrow(args[0] || "0"); break
+        case "leave": backend.goUp(); break
+        case "enter": if (current.isDir) backend.open(current.path); break
+        case "back": backend.back(); break
+        case "forward": backend.forward(); break
+        case "cd":
+            if (opts.interactive)
+                pathBar.editPath()
+            else if (args.length > 0)
+                backend.navigate(args[0] === "~" || args[0].startsWith("~/") ? places.home + args[0].slice(1) : args[0])
+            break
+        case "hidden":
+            backend.folder.showHidden = args[0] === "show" ? true : args[0] === "hide" ? false : !backend.folder.showHidden
+            break
+        case "open":
+            if (!current.path)
+                break
+            if (opts.interactive)
+                openOpenWith(current.path, current.mime || "")
+            else
+                backend.open(current.path)
+            break
+        case "spot": backend.togglePreview(current.path || ""); break
+        case "escape": escapeKey(); break
+        case "toggle": toggleMark(); break
+        case "toggle_all":
+            if (opts.state === "on")
+                backend.folder.selectAll()
+            else if (opts.state === "off") {
+                backend.folder.clearSelection()
+                marking = false
+            }
+            else
+                backend.folder.invertSelection()
+            break
+        case "yank":
+            if (!fileKeys || inTrash)
+                break
+            if (opts.cut)
+                fileOps.cut(selectedPaths())
+            else
+                fileOps.copy(selectedPaths())
+            break
+        case "paste": if (fileKeys && !inTrash) fileOps.paste(backend.path); break
+        case "remove":
+            if (!fileKeys)
+                break
+            if (opts.permanently)
+                confirmDelete(selectedPaths())
+            else
+                deleteSelected()
+            break
+        case "rename": if (fileKeys && !inTrash && current.path) openRename(current); break
+        case "filter": pathBar.narrowBy(""); break
+        case "plugin":
+            // Folio's search, by name in this folder and every one below it,
+            // is what yazi's fd plugin does.
+            if (args[0] === "fd" && backend.path !== "recent:")
+                pathBar.search()
+            else
+                notYet(command)
+            break
+        case "help": if (host) host.helpVisible = true; break
+        case "quit":
+        case "close":
+            // No tabs yet: closing the last one closes the window. Work under
+            // way goes on after it, as it does when the window is closed.
+            if (host)
+                host.close()
+            break
+        default: notYet(command)
+        }
+    }
+    // yazi's steps: "prev" and "next" wrap around, "top" and "bot", a number
+    // of rows, or a percentage of a screenful ("50%" is half of one).
+    function arrow(step) {
+        const v = view.item
+        if (!v || v.rowCount === 0)
+            return
+        const count = v.rowCount
+        const from = Math.max(0, v.currentIndex)
+        let to
+        if (step === "top")
+            to = 0
+        else if (step === "bot")
+            to = count - 1
+        else if (step === "prev" || step === "next")
+            to = ((from + (step === "next" ? 1 : -1)) % count + count) % count
+        else if (step.endsWith("%"))
+            to = from + Math.trunc(parseInt(step) * v.pageRows / 100)
+        else
+            to = from + (parseInt(step) || 0)
+        to = Math.max(0, Math.min(count - 1, to))
+        v.moveCursor(to, marking || backend.folder.selectedCount > 1)
+    }
+    // yazi's cursor moves without touching the selection, while Folio's
+    // views select what the cursor lands on. Until the selection works as
+    // yazi's (milestone 3), Space starts marking: the item it's pressed on
+    // stays selected (it already was, having the cursor), the next presses
+    // add or remove theirs, and moving leaves the marks alone until Escape.
+    property bool marking: false
+    Connections {
+        target: backend
+        function onPathChanged() { pane.marking = false }
+    }
+    function toggleMark() {
+        const v = view.item
+        if (!v || v.currentIndex < 0)
+            return
+        const onlyCursor = backend.folder.selectedCount === 1 && backend.folder.isSelected(v.currentIndex)
+        if (marking || !onlyCursor)
+            v.toggleCursor()
+        marking = true
+    }
+    // Escape, in yazi's order: work under way (until the task manager has
+    // it), a problem the banner says, then a selection of several back to
+    // the cursor, then a filter or search. With nothing left, a file
+    // chooser's dialog is cancelled, as Escape does in any dialog.
+    function escapeKey() {
+        if (fileOps.busy.length > 0)
+            fileOps.cancel()
+        else if (backend.message.length > 0)
+            backend.dismissMessage()
+        else if (backend.folder.selectedCount > 1 || marking) {
+            backend.folder.selectOnly(view.item ? view.item.currentIndex : -1)
+            marking = false
+        } else if (pathBar.searching)
+            pathBar.endSearch()
+        else if (chooser)
+            chooser.cancel()
+    }
+    function notYet(command) {
+        sortSaid.say("code", qsTr("%1 isn't in Tiroir yet").arg(command.run))
     }
 
     // A drive being ejected can't be in use: a pane showing a folder on it

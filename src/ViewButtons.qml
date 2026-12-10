@@ -128,10 +128,11 @@ Row {
             }
         }
     }
-    // Ctrl+F opens the filters from the keyboard, the name field
-    // included: the funnel, like the buttons beside it, takes no Tab.
+    // Ctrl+Shift+F opens the filters from the keyboard, the name field
+    // included: the funnel, like the buttons beside it, takes no Tab. Ctrl+F
+    // does too where yazi's keys don't have it (over the files it pages down).
     Shortcut {
-        sequence: "Ctrl+F"
+        sequences: ["Ctrl+Shift+F", "Ctrl+F"]
         enabled: filterButton.visible && !filterMenu.visible && !(buttons.pane && buttons.pane.modalOpen)
         onActivated: buttons.openMenu(filterMenu, filterButton)
     }

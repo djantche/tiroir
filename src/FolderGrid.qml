@@ -16,6 +16,27 @@ GridView {
     function stepRow(direction) { direction < 0 ? moveCurrentIndexUp() : moveCurrentIndexDown() }
     // Where the keyboard's menu (Alt+Return) opens: beside the cursor's item.
     function menuAnchor() { return currentItem }
+    // For yazi's commands (FolderPane.runCommand): how many rows, a
+    // screenful, moving the cursor with the selection following it or
+    // leaving the selection as it is, and adding or removing the cursor's item.
+    readonly property int rowCount: count
+    readonly property int pageRows: selecting.pageStep
+    function moveCursor(row, keepSelection) {
+        if (row < 0 || row >= count)
+            return
+        if (keepSelection) {
+            selecting.moveTo(row)
+            positionViewAtIndex(row, GridView.Contain)
+        } else {
+            select(row, false)
+        }
+    }
+    function toggleCursor() {
+        if (currentIndex < 0)
+            return
+        backend.folder.toggleSelected(currentIndex)
+        selecting.setAnchor(currentIndex)
+    }
 
     // A page is the rows in sight, less one, a whole row at a time.
     Selecting { id: selecting; view: grid; grid: true; pageStep: Math.max(1, Math.floor(grid.height / grid.cellHeight) - 1) * Math.max(1, grid.columns) }

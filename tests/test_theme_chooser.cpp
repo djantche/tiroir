@@ -864,7 +864,8 @@ private slots:
         window = open(request);
         QVERIFY(window);
         QTRY_COMPARE(listed(window), QStringList({"b.png", "c.png", "sub"}));
-        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        // Over the files Ctrl+F is yazi's (a page down), so Ctrl+Shift+F.
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
         QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
@@ -1083,7 +1084,8 @@ private slots:
         window = open(request);
         QVERIFY(window);
         QTRY_COMPARE(listed(window), QStringList({"x.txt"}));
-        QTest::keyClick(window, Qt::Key_Tab);
+        // Over the files Tab is yazi's preview, so F6 moves the keyboard on.
+        QTest::keyClick(window, Qt::Key_F6);
         QTRY_COMPARE(window->activeFocusItem()->property("text").toString(), QString("Open"));
         QTest::keyClick(window, Qt::Key_Tab);
         QTRY_VERIFY(window->activeFocusItem()->property("text").toString() != "Open");

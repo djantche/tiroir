@@ -18,6 +18,27 @@ FileListView {
     function stepRow(direction) { direction < 0 ? decrementCurrentIndex() : incrementCurrentIndex() }
     // Where the keyboard's menu (Alt+Return) opens: beside the cursor's item.
     function menuAnchor() { return currentItem }
+    // For yazi's commands (FolderPane.runCommand): how many rows, a
+    // screenful, moving the cursor with the selection following it or
+    // leaving the selection as it is, and adding or removing the cursor's item.
+    readonly property int rowCount: count
+    readonly property int pageRows: selecting.pageStep
+    function moveCursor(row, keepSelection) {
+        if (row < 0 || row >= count)
+            return
+        if (keepSelection) {
+            selecting.moveTo(row)
+            positionViewAtIndex(row, ListView.Contain)
+        } else {
+            select(row, false)
+        }
+    }
+    function toggleCursor() {
+        if (currentIndex < 0)
+            return
+        backend.folder.toggleSelected(currentIndex)
+        selecting.setAnchor(currentIndex)
+    }
 
     // Rows grow with the pane's size step, as the grid's tiles do: their
     // height and picture, not the name and details.

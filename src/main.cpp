@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QKeySequence>
+#include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -22,6 +24,7 @@
 #include "foldermodel.h"
 #include "helddrag.h"
 #include "inputmode.h"
+#include "keyengine.h"
 #include "kineticscroll.h"
 #include "places.h"
 #include "plugins.h"
@@ -151,6 +154,54 @@ static PreQtArgs parsePreQtArgs(int argc, char *argv[]) {
     return result;
 }
 
+// `omarchy agent look app`: with OMARCHY_LOOK_SCREENSHOT naming a file, the
+// window draws itself offscreen at OMARCHY_LOOK_SIZE, takes the keys in
+// OMARCHY_LOOK_KEYS one at a time (yazi's to its KeyEngine, in yazi's
+// notation or Qt's, the rest to the window's Shortcuts), and is saved to the
+// file once it has settled, and the app quits.
+static void look(QGuiApplication &app, const QString &shot) {
+    const auto window = []() -> QQuickWindow * {
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *quick = qobject_cast<QQuickWindow *>(w); quick && quick->isVisible())
+                return quick;
+        return nullptr;
+    };
+    const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
+    if (QQuickWindow *w = window(); w && size.size() == 2)
+        w->resize(size[0].toInt(), size[1].toInt());
+    const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+    for (int i = 0; i < keys.size(); ++i) {
+        QTimer::singleShot(800 + i * 300, &app, [window, token = keys[i]] {
+            QQuickWindow *w = window();
+            if (!w)
+                return;
+            // "j", "G", "<C-d>" are yazi's; "Down", "Ctrl+D" are Qt's.
+            const QKeySequence sequence(token);
+            QString name = token.size() == 1 || token.startsWith('<') ? KeyMap::normalizeKey(token) : QString();
+            if (name.isEmpty() && !sequence.isEmpty()) {
+                const QKeyCombination combo = sequence[0];
+                name = KeyMap::keyName(combo.key(), combo.keyboardModifiers(), QString());
+            }
+            if (auto *engine = w->property("keyEngine").value<KeyEngine *>(); engine && engine->press(name))
+                return;
+            for (QObject *shortcut : w->findChildren<QObject *>()) {
+                if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
+                    && shortcut->property("enabled").toBool()
+                    && QKeySequence(shortcut->property("sequence").toString()) == sequence) {
+                    QMetaObject::invokeMethod(shortcut, "activated");
+                    break;
+                }
+            }
+        });
+    }
+    const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
+    QTimer::singleShot(800 + int(keys.size()) * 300 + delay, &app, [window, shot] {
+        if (QQuickWindow *w = window())
+            w->grabWindow().save(shot);
+        QCoreApplication::quit();
+    });
+}
+
 static void setUp(QGuiApplication &app) {
     app.setApplicationName("tiroir");
     // Settings (the chosen view) go to ~/.config/tiroir/tiroir.conf.
@@ -162,7 +213,9 @@ static void setUp(QGuiApplication &app) {
     qmlRegisterType<DragPicture>("Tiroir", 1, 0, "DragPicture");
     qmlRegisterType<KineticScroll>("Tiroir", 1, 0, "KineticScroll");
     qmlRegisterType<HeldDrag>("Tiroir", 1, 0, "HeldDrag");
+    qmlRegisterType<KeyEngine>("Tiroir", 1, 0, "KeyEngine");
     InputMode::registerQml();
+    KeyMap::registerQml();
 }
 
 // `tiroir preview [--hidden] [--folders-first] [--sort name|kind|modified|oldest|size] [--follow] FILE`:
@@ -392,7 +445,10 @@ int main(int argc, char *argv[]) {
     const QString start = Windows::startPath(target, &select);
     if (!windows->open(start, select))
         return 1;
-    FileManager1::registerOn(windows);
+    if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty())
+        look(app, shot);
+    else
+        FileManager1::registerOn(windows);
 
     return app.exec();
 }

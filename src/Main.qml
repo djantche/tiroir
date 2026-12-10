@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
+import Tiroir 1.0
 
 // The window: one bar across the top, under it the sidebar and the folder
 // pane. The pane's path sits in the bar above its files.
@@ -90,12 +91,28 @@ ApplicationWindow {
         property alias zoom: win.zoom
     }
 
-    Shortcut { sequence: "?"; enabled: !win.typing || win.helpVisible; onActivated: win.helpVisible = !win.helpVisible }
+    // yazi's keys (see KeyEngine): while the files have the keyboard, a key
+    // the keymap binds runs its commands ahead of every Shortcut here. The
+    // arrows, Home, End and the page keys, which aren't vim's, stay with
+    // Folio's views, whose grid moves in two directions.
+    KeyEngine {
+        id: keyEngine
+        window: win
+        enabled: !!win.activePane && win.activePane.keys && !win.helpVisible
+        passThrough: ["<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>",
+                      "<PageUp>", "<PageDown>", "<S-PageUp>", "<S-PageDown>"]
+        onTriggered: commands => { if (win.activePane) win.activePane.runCommands(commands) }
+    }
+    readonly property alias keyEngine: keyEngine
+
+    Shortcut { sequences: ["?", "F1"]; enabled: !win.typing || win.helpVisible; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Escape"; enabled: win.helpVisible; onActivated: win.helpVisible = false }
-    // Tab moves the keyboard: sidebar, the pane and its details column
-    // (while there's an app to pick there), and around. Shift+Tab goes back.
-    Shortcut { sequence: "Tab"; enabled: !win.typing; onActivated: win.moveKeyboard(1) }
-    Shortcut { sequence: "Shift+Backtab"; enabled: !win.typing; onActivated: win.moveKeyboard(-1) }
+    // F6 moves the keyboard: sidebar, the pane and its details column
+    // (while there's an app to pick there), and around. Shift+F6 goes back.
+    // Tab does the same everywhere but over the files, where it's yazi's
+    // preview (spot).
+    Shortcut { sequences: ["F6", "Tab"]; enabled: !win.typing; onActivated: win.moveKeyboard(1) }
+    Shortcut { sequences: ["Shift+F6", "Shift+Backtab"]; enabled: !win.typing; onActivated: win.moveKeyboard(-1) }
     function moveKeyboard(step) {
         // A file chooser's bar is the last stop: its name, or its answer.
         const bar = chooserBar.item
@@ -160,6 +177,16 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 focus: true
             }
+        }
+
+        WhichKey {
+            objectName: "whichKey"
+            engine: keyEngine
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24 + (chooserBar.item ? chooserBar.item.barHeight : 0)
+            width: implicitWidth
+            height: implicitHeight
         }
 
         Loader {
