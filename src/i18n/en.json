@@ -533,5 +533,25 @@
   "unknown error": "unknown error",
   "unsupported security scheme": "unsupported security scheme",
   "yazi's keys": "yazi's keys",
-  "“%1” already exists in %2.": "“%1” already exists in %2."
+  "“%1” already exists in %2.": "“%1” already exists in %2.",
+  "Sorted by name, Z to A": "Sorted by name, Z to A",
+  "Smallest first": "Smallest first",
+  "Sorted by extension": "Sorted by extension",
+  "Sorted by extension, Z to A": "Sorted by extension, Z to A",
+  "%1 isn't a link": "%1 isn't a link",
+  "Show as yazi's three columns": "Show as yazi's three columns",
+  "yazi's three columns": "yazi's three columns",
+  "%Ln selected": {
+    "one": "%Ln selected",
+    "other": "%Ln selected"
+  },
+  "%Ln cut": {
+    "one": "%Ln cut",
+    "other": "%Ln cut"
+  },
+  "%Ln copied": {
+    "one": "%Ln copied",
+    "other": "%Ln copied"
+  },
+  "A setting can't be read: %1": "A setting can't be read: %1"
 }

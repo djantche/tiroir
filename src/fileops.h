@@ -28,6 +28,8 @@ class FileOps : public QObject {
     Q_PROPERTY(qreal progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     Q_PROPERTY(int cutCount READ cutCount NOTIFY clipboardChanged)
+    // How many files the clipboard holds copied (not cut), for the status line.
+    Q_PROPERTY(int copiedCount READ copiedCount NOTIFY clipboardChanged)
     Q_PROPERTY(QVariantMap clash READ clash NOTIFY clashChanged)
     Q_PROPERTY(QString undoName READ undoName NOTIFY historyChanged)
     // The copies and moves waiting for the work under way to finish, each
@@ -52,6 +54,7 @@ public:
     bool canPaste() const;
     // How many items the clipboard holds cut, and whether `path` is one or inside one, which the views draw dimmer.
     int cutCount() const { return int(m_cut.size()); }
+    int copiedCount() const { return m_copied; }
     Q_INVOKABLE bool isCut(const QString &path) const;
 
     // How far a piece of work has got, and whether it's been asked to stop:
@@ -452,6 +455,7 @@ private:
     QTimer m_hoverKeys;
     // The clipboard's cut items, read once each time it changes.
     QSet<QString> m_cut;
+    int m_copied = 0;
     std::shared_ptr<Job> m_job;
     // The lane this pane's work under way is counted in.
     std::optional<Lane> m_lane;

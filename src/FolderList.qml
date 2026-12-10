@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import Tiroir
 
 // The folder as a list, and a tree, as in the Finder: name, size and date
 // (the date, then the size, step aside in a narrow window), and an arrow on
@@ -26,12 +27,12 @@ FileListView {
     function moveCursor(row, keepSelection) {
         if (row < 0 || row >= count)
             return
-        if (keepSelection) {
+        const down = row > currentIndex
+        if (keepSelection)
             selecting.moveTo(row)
-            positionViewAtIndex(row, ListView.Contain)
-        } else {
+        else
             select(row, false)
-        }
+        selecting.keepInSight(row, YaziConfig.scrolloff, down)
     }
     function toggleCursor() {
         if (currentIndex < 0)

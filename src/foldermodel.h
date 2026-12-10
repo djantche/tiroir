@@ -177,6 +177,9 @@ public:
     // it's -1 (unknown).
     static int itemCount(const QString &folder, bool showHidden, const std::function<bool()> &stop = {});
     static QStringList sortModes();
+    // A sort mode, or one of them with "-reverse" after it (yazi's
+    // --reverse): the same order the other way round, folders first or not.
+    static bool isSortMode(const QString &sort);
     static void sortEntries(QVector<Entry> &entries, const QString &sort, const QLocale &locale = QLocale(),
                             bool foldersFirst = false);
     // The order sortEntries() sorts by: whether `a` comes before `b`.

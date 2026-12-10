@@ -103,9 +103,10 @@ Row {
         implicitHeight: buttons.buttonSize
         glyph: buttons.pane.viewMode
         // Names what a click does, like the buttons beside it.
-        text: buttons.pane.viewMode === "columns" ? qsTr("Show as list")
+        text: buttons.pane.viewMode === "trio" ? qsTr("Show as columns")
+            : buttons.pane.viewMode === "columns" ? qsTr("Show as list")
             : buttons.pane.viewMode === "list" ? qsTr("Show as grid")
-            : qsTr("Show as columns")
+            : qsTr("Show as yazi's three columns")
         onClicked: buttons.pane.cycleView()
     }
     IconButton {

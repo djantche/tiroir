@@ -83,7 +83,7 @@ file(GLOB tiroir_i18n_files CONFIGURE_DEPENDS src/i18n/*.json)
 qt_add_resources(tiroir_core "tiroir_assets"
   PREFIX "/"
   BASE src
-  FILES src/omarchy.svg src/keymap-default.toml src/keymap-tiroir.toml ${tiroir_i18n_files}
+  FILES src/omarchy.svg src/keymap-default.toml src/keymap-tiroir.toml src/yazi-default.toml ${tiroir_i18n_files}
 )
 
 add_executable(tiroir src/main.cpp)

@@ -573,5 +573,28 @@
   "unknown error": "erreur inconnue",
   "unsupported security scheme": "schéma de sécurité non pris en charge",
   "yazi's keys": "Touches de yazi",
-  "“%1” already exists in %2.": "« %1 » existe déjà dans %2."
+  "“%1” already exists in %2.": "« %1 » existe déjà dans %2.",
+  "Sorted by name, Z to A": "Triés par nom, de Z à A",
+  "Smallest first": "Les plus petits d’abord",
+  "Sorted by extension": "Triés par extension",
+  "Sorted by extension, Z to A": "Triés par extension, de Z à A",
+  "%1 isn't a link": "%1 n’est pas un lien",
+  "Show as yazi's three columns": "Afficher en trois colonnes, comme yazi",
+  "yazi's three columns": "Les trois colonnes de yazi",
+  "%Ln selected": {
+    "one": "%Ln sélectionné",
+    "many": "%Ln sélectionnés",
+    "other": "%Ln sélectionnés"
+  },
+  "%Ln cut": {
+    "one": "%Ln coupé",
+    "many": "%Ln coupés",
+    "other": "%Ln coupés"
+  },
+  "%Ln copied": {
+    "one": "%Ln copié",
+    "many": "%Ln copiés",
+    "other": "%Ln copiés"
+  },
+  "A setting can't be read: %1": "Un réglage ne peut pas être lu : %1"
 }

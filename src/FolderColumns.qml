@@ -102,12 +102,12 @@ FocusScope {
     function moveCursor(row, keepSelection) {
         if (row < 0 || row >= here.count)
             return
-        if (keepSelection) {
+        const down = row > here.currentIndex
+        if (keepSelection)
             selecting.moveTo(row)
-            here.positionViewAtIndex(row, ListView.Contain)
-        } else {
+        else
             select(row, false)
-        }
+        selecting.keepInSight(row, YaziConfig.scrolloff, down)
     }
     function toggleCursor() {
         if (here.currentIndex < 0)

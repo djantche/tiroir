@@ -36,6 +36,7 @@
 #include "helddrag.h"
 #include "inputmode.h"
 #include "keyengine.h"
+#include "yaziconfig.h"
 #include "kineticscroll.h"
 #include "notifications.h"
 #include "places.h"
@@ -688,6 +689,7 @@ protected slots:
         qmlRegisterType<KeyEngine>("Tiroir", 1, 0, "KeyEngine");
         InputMode::registerQml();
         KeyMap::registerQml();
+        YaziConfig::registerQml();
         // Capture host state once and isolate XDG_CONFIG_HOME before any test
         // can construct Theme, Translator, or QSettings.
         initialXdgConfigHome = qgetenv("XDG_CONFIG_HOME");

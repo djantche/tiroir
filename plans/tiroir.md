@@ -25,12 +25,15 @@ What was planned:
 - Keys go to the engine only when no text field has focus.
 - `main.cpp` learns the template's `OMARCHY_LOOK_KEYS` handling, so `omarchy agent look app --keys "g g j l"` can show the window after a key sequence (Folio's doesn't have it).
 
-## 2. Moving around
+## 2. Moving around (done)
 
-- `arrow` (j, k, gg, G, C-u, C-d, C-b, C-f, page keys), `leave`/`enter` (h, l), `back`/`forward` (H, L), `cd`, `follow`, `hidden`, `reveal`, `scrolloff`.
-- yazi's layout as the default view: parent, current and preview columns in `[mgr] ratio` (1:4:3 by default).
-- `sort` (`,` sequences) and `linemode` (`m` sequences), read from and saved like yazi's `[mgr]`.
-- A status line: mode, permissions, size, owner, position `n/total`, selection and yank counts.
+- yazi's three columns (`FolderTrio.qml`, view `trio`) are the default view: parent, current and preview in `[mgr] ratio`, with Folio's columns, list and grid on Ctrl+1–3 and the view button (Ctrl+4 comes back).
+- `YaziConfig` reads yazi's preset `yazi.toml` with `~/.config/tiroir/yazi.toml` over it, live, errors shown with their line. Ported so far: `ratio`, `linemode`, `scrolloff`.
+- `sort` (`,` and a letter) on Folio's per-folder orders, which gained reverse orders and yazi's extension order: alphabetical and natural are both the language's natural order; `btime`, `random`, `--sensitive` and `--translit` aren't there yet.
+- `linemode` (`m` and a letter): size, mtime, btime, permissions, owner, none, per pane.
+- A status line: mode (NOR, SEL while marking), size and name of the item under the cursor, selected, cut or copied counts, permissions, position.
+- `follow` (g f), `reveal`, `scrolloff` on keyboard moves; arrow, leave, enter, back, forward, cd and hidden came with milestone 1.
+- Left for later: yazi.toml's `sort_*` and `show_hidden` as defaults (Folio's stored ones still win), `show_symlink`.
 
 ## 3. Selecting and yanking
 
@@ -79,5 +82,7 @@ What was planned:
 - Folio's split view is removed (done); tabs replace it.
 
 ## Open questions
+
+- **Sort per folder or per tab.** yazi sorts every folder of a tab the same way, from yazi.toml; Folio remembers an order per folder (inherited by the folders inside). Tiroir keeps Folio's for now, `,` choosing the shown folder's order. Should yazi.toml's `sort_by` be the default for folders without their own, or should Tiroir drop the per-folder memory?
 
 - **Shipping.** A GitHub repository for Tiroir, and a package (AUR or omarchy-pkgs) once it's usable?

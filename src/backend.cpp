@@ -298,7 +298,7 @@ void Backend::rememberSort(const QString &path, const QString &sort) {
 }
 
 void Backend::chooseSort(const QString &sort) {
-    if (!FolderModel::sortModes().contains(sort))
+    if (!FolderModel::isSortMode(sort))
         return;
     m_folder.setSortMode(sort);
     if (!path().isEmpty())
@@ -1056,6 +1056,27 @@ void Backend::showItem(const QString &path) {
         go(parent, true, Arrival::Picked, name);
     }
     emit activateRequested();
+}
+
+QVariantMap Backend::statOf(const QString &path) const {
+    if (!path.startsWith('/') || path.startsWith(gvfsRoot() + "/"))
+        return {};
+    const QFileInfo info(path);
+    if (!info.exists() && !info.isSymLink())
+        return {};
+    const QFile::Permissions p = info.permissions();
+    QString mode = info.isSymLink() ? "l" : info.isDir() ? "d" : "-";
+    const std::pair<QFile::Permission, char> bits[] = {
+        {QFile::ReadOwner, 'r'}, {QFile::WriteOwner, 'w'}, {QFile::ExeOwner, 'x'},
+        {QFile::ReadGroup, 'r'}, {QFile::WriteGroup, 'w'}, {QFile::ExeGroup, 'x'},
+        {QFile::ReadOther, 'r'}, {QFile::WriteOther, 'w'}, {QFile::ExeOther, 'x'}};
+    for (const auto &[bit, letter] : bits)
+        mode += p.testFlag(bit) ? QChar(letter) : QChar('-');
+    return {{"permissions", mode},
+            {"owner", info.owner()},
+            {"group", info.group()},
+            {"born", info.birthTime()},
+            {"target", info.isSymLink() ? info.symLinkTarget() : QString()}};
 }
 
 void Backend::setMessage(const QString &message) {

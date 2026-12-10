@@ -25,6 +25,7 @@
 #include "helddrag.h"
 #include "inputmode.h"
 #include "keyengine.h"
+#include "yaziconfig.h"
 #include "kineticscroll.h"
 #include "places.h"
 #include "plugins.h"
@@ -216,6 +217,7 @@ static void setUp(QGuiApplication &app) {
     qmlRegisterType<KeyEngine>("Tiroir", 1, 0, "KeyEngine");
     InputMode::registerQml();
     KeyMap::registerQml();
+    YaziConfig::registerQml();
 }
 
 // `tiroir preview [--hidden] [--folders-first] [--sort name|kind|modified|oldest|size] [--follow] FILE`:
@@ -259,7 +261,7 @@ static int preview(QGuiApplication &app) {
                     return 1;
                 }
                 sort = args.takeFirst();
-                if (!FolderModel::sortModes().contains(sort)) {
+                if (!FolderModel::isSortMode(sort)) {
                     fprintf(stderr, "tiroir: invalid sort mode: %s\n", qPrintable(sort));
                     printPreviewUsage(stderr);
                     return 1;

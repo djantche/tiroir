@@ -365,6 +365,157 @@ keymap = [ { on = "x", run = "quit" } ]
         QVERIFY(!QFile::exists(dir.filePath("sub/a.txt")));
         QVERIFY(f.window->isVisible());
     }
+
+    void yaziTomlIsReadOverThePreset()
+    {
+        QTemporaryDir dir;
+        YaziConfig config(dir.path());
+        QVERIFY2(config.error().isEmpty(), qPrintable(config.error()));
+        QCOMPARE(config.ratio(), (QVariantList{1, 4, 3}));
+        QCOMPARE(config.linemode(), QString("none"));
+        QCOMPARE(config.scrolloff(), 5);
+
+        // The user's keys replace the preset's one by one, live.
+        QSignalSpy changed(&config, &YaziConfig::changed);
+        write(dir.filePath("yazi.toml"), "[mgr]\nratio = [0, 1, 1]\nlinemode = \"size\"\n");
+        QTRY_VERIFY(!changed.isEmpty());
+        QTRY_COMPARE(config.ratio(), (QVariantList{0, 1, 1}));
+        QCOMPARE(config.linemode(), QString("size"));
+        QCOMPARE(config.scrolloff(), 5);
+
+        // A value of the wrong kind says where, and the preset's stands.
+        write(dir.filePath("yazi.toml"), "[mgr]\n\nratio = [1, 2]\nscrolloff = 2\n");
+        QTRY_VERIFY(config.error().contains("yazi.toml:3"));
+        QVERIFY(config.error().contains("ratio"));
+        QCOMPARE(config.ratio(), (QVariantList{1, 4, 3}));
+        QCOMPARE(config.scrolloff(), 2);
+
+        QVERIFY(QFile::remove(dir.filePath("yazi.toml")));
+        QTRY_VERIFY(config.error().isEmpty());
+        QCOMPARE(config.scrolloff(), 5);
+    }
+
+    void sortsTurnAroundAndByExtension()
+    {
+        const auto entry = [](const QString &name, qint64 size, bool isDir = false) {
+            FolderModel::Entry e;
+            e.name = name;
+            e.size = size;
+            e.isDir = isDir;
+            e.extension = isDir ? QString() : QFileInfo(name).suffix().toUpper();
+            return e;
+        };
+        const QVector<FolderModel::Entry> all{entry("b.txt", 30), entry("a.png", 10), entry("c.md", 20),
+                                              entry("dir", 0, true)};
+        const auto sorted = [&](const QString &mode, bool foldersFirst) {
+            QVector<FolderModel::Entry> entries = all;
+            FolderModel::sortEntries(entries, mode, QLocale(QLocale::English), foldersFirst);
+            QStringList names;
+            for (const auto &e : entries)
+                names << e.name;
+            return names;
+        };
+        QVERIFY(FolderModel::isSortMode("size-reverse"));
+        QVERIFY(FolderModel::isSortMode("extension"));
+        QVERIFY(!FolderModel::isSortMode("random"));
+        QVERIFY(!FolderModel::isSortMode("-reverse"));
+        QCOMPARE(sorted("name", false), (QStringList{"a.png", "b.txt", "c.md", "dir"}));
+        QCOMPARE(sorted("name-reverse", false), (QStringList{"dir", "c.md", "b.txt", "a.png"}));
+        // Folders stay first when they come first, whichever way round.
+        QCOMPARE(sorted("name-reverse", true), (QStringList{"dir", "c.md", "b.txt", "a.png"}));
+        QCOMPARE(sorted("size", true), (QStringList{"dir", "b.txt", "c.md", "a.png"}));
+        QCOMPARE(sorted("size-reverse", true), (QStringList{"dir", "a.png", "c.md", "b.txt"}));
+        QCOMPARE(sorted("extension", false), (QStringList{"dir", "c.md", "a.png", "b.txt"}));
+        QCOMPARE(sorted("extension-reverse", false), (QStringList{"b.txt", "a.png", "c.md", "dir"}));
+    }
+
+    void threeColumnsShowAboveHereAndInside()
+    {
+        QTemporaryDir root;
+        const QString dir = root.filePath("here");
+        QVERIFY(QDir().mkpath(dir + "/sub"));
+        write(root.filePath("beside.txt"), "x");
+        write(dir + "/big.txt", QByteArray(3000, 'x'));
+        write(dir + "/small.md", "x");
+        write(dir + "/sub/inner.txt", "x");
+        QVERIFY(QFile::link(dir + "/sub", dir + "/link"));
+
+        TiroirWindowFixture f(root.path(), dir, QStringLiteral("trio"), QSize(1200, 640), 4);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+        const auto listOf = [&](const QString &path) -> QQuickItem * {
+            for (QQuickItem *item : f.pane->findChildren<QQuickItem *>()) {
+                if (!item->inherits("QQuickListView") || !item->isVisible())
+                    continue;
+                auto *model = item->property("model").value<FolderModel *>();
+                if (model && model->path() == path)
+                    return item;
+            }
+            return nullptr;
+        };
+
+        // The folder above, the folder here and, for a folder under the
+        // cursor, what's inside it, in widths of 1:4:3.
+        QTRY_VERIFY(listOf(root.path()));
+        const qreal aboveWidth = listOf(root.path())->width();
+        QVERIFY(listOf(dir));
+        QVERIFY(qAbs(listOf(dir)->width() - 4 * aboveWidth) <= 4);
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("big.txt"));
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        QTRY_VERIFY(listOf(dir + "/sub"));
+        QVERIFY(qAbs(listOf(dir + "/sub")->width() - 3 * aboveWidth) <= 4);
+
+        // The status line: the mode, the position, and marking's count.
+        auto *position = f.pane->findChild<QQuickItem *>(QStringLiteral("statusPosition"));
+        auto *mode = f.pane->findChild<QQuickItem *>(QStringLiteral("statusMode"));
+        QVERIFY(position && mode);
+        QTRY_COMPARE(position->property("text").toString(), QString("4/4"));
+        QCOMPARE(mode->property("mode").toString(), QString("NOR"));
+        typeText(f.window, "gg");
+        QTest::keyClick(f.window, Qt::Key_Space);
+        QTRY_COMPARE(mode->property("mode").toString(), QString("SEL"));
+        QTRY_COMPARE(position->property("text").toString(), QString("2/4"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(mode->property("mode").toString(), QString("NOR"));
+
+        // , and a letter sort, as yazi's keys say; s also shows the sizes.
+        typeText(f.window, ",s");
+        QTRY_COMPARE(m->sortMode(), QString("size-reverse"));
+        QCOMPARE(f.pane->property("linemode").toString(), QString("size"));
+        // Sorting makes the rows anew, so the row is looked for each time.
+        const auto saidOfBig = [&]() -> QString {
+            QQuickItem *row = findVisibleItem(listOf(dir), [](QQuickItem *item) {
+                return item->property("name").toString() == "big.txt" && item->property("linemode").isValid();
+            });
+            QQuickItem *said = row ? row->findChild<QQuickItem *>(QStringLiteral("linemode")) : nullptr;
+            return said && said->isVisible() ? said->property("text").toString() : QString();
+        };
+        QTRY_VERIFY(saidOfBig().contains("3"));
+        typeText(f.window, ",S");
+        QTRY_COMPARE(m->sortMode(), QString("size"));
+        typeText(f.window, ",a");
+        QTRY_COMPARE(m->sortMode(), QString("name"));
+        // m and a letter change only what's shown.
+        typeText(f.window, "mp");
+        QTRY_VERIFY(saidOfBig().startsWith("-rw"));
+        typeText(f.window, "mn");
+        QTRY_VERIFY(saidOfBig().isEmpty());
+
+        // gf follows the link under the cursor to where it points.
+        const int link = m->indexOf(QStringLiteral("link"));
+        QVERIFY(link >= 0);
+        typeText(f.window, "gg");
+        for (int i = 0; i < link; ++i)
+            typeText(f.window, "j");
+        QTRY_COMPARE(cursorName(), QString("link"));
+        typeText(f.window, "gf");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+    }
 };
 
 QTEST_MAIN(KeysTests)

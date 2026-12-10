@@ -34,6 +34,16 @@ Item {
     // In a column to the left: the folder the next column is showing.
     property bool trail: false
     property bool detailed: false
+    // yazi's line mode, in its three columns: what the row shows after the
+    // name (size, mtime, btime, permissions, owner or none).
+    property string linemode: ""
+    // Glyphs only, no pictures: the three columns' side columns, as in yazi,
+    // where a picture for every file of the folder above would be work for
+    // nothing.
+    property bool pictures: true
+    // Read only for the modes that need more than the folder's listing.
+    readonly property var stat: linemode === "permissions" || linemode === "owner" || linemode === "btime"
+                                ? backend.statOf(path) : ({})
     property bool chevron: false
     // In the list, a tree: each level indented, and a folder's arrow opens
     // it in place (or closes it).
@@ -149,7 +159,7 @@ Item {
                 // A small picture of any file there's one of, as the tiles
                 // have; a text's opening lines would be unreadable this
                 // small, and folders and plugins' items keep their glyph.
-                source: row.isDir || row.kind === "item" || backend.readsAsText(row.kind, row.mime)
+                source: !row.pictures || row.isDir || row.kind === "item" || backend.readsAsText(row.kind, row.mime)
                         ? "" : Format.thumb(row.path, row.mime, 128, row.modified)
                 visible: status === Image.Ready
             }
@@ -202,6 +212,25 @@ Item {
             color: theme.secondaryForeground
             size: 12
             elide: Text.ElideRight
+        }
+        TiroirText {
+            objectName: "linemode"
+            visible: text.length > 0
+            Layout.leftMargin: 12
+            horizontalAlignment: Text.AlignRight
+            text: {
+                translator.language // Re-read when the language (and so the default locale) changes.
+                switch (row.linemode) {
+                case "size": return row.kind === "item" ? row.extension : row.isDir ? Format.count(row.itemCount) : Format.size(row.size)
+                case "mtime": return Format.when(row.modified, translator.dateLocale)
+                case "btime": return row.stat.born ? Format.when(row.stat.born, translator.dateLocale) : ""
+                case "permissions": return row.stat.permissions || ""
+                case "owner": return row.stat.owner ? row.stat.owner + ":" + row.stat.group : ""
+                default: return ""
+                }
+            }
+            color: theme.secondaryForeground
+            size: 12
         }
         // Points to where the next column opens.
         Glyph {

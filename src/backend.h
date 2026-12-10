@@ -165,6 +165,11 @@ public:
     // folder holding a file and select it.
     void showFolder(const QString &path);
     Q_INVOKABLE void showItem(const QString &path);
+    // What yazi's status line and line modes show of a local item: its
+    // permissions as `ls -l` writes them ("drwxr-xr-x"), owner, group,
+    // birth time and, for a link, what it points to. Empty for what isn't a local file: a network mount would
+    // make the window wait on every row.
+    Q_INVOKABLE QVariantMap statOf(const QString &path) const;
 
     static QString expandTyped(const QString &text, const QString &home, const QString &current);
     static QString complete(const QString &text, const QString &home, const QString &current);

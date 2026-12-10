@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Tiroir 1.0
 
-// One folder pane: its path bar, problems banner and the files (grid,
-// list or columns), with its own menu and dialogs, and its own folder,
+// One folder pane: its path bar, problems banner and the files (yazi's
+// three columns, or Folio's columns, list or grid), with its own menu and dialogs, and its own folder,
 // history, selection and preview through its own `backend` and `fileOps`.
 FocusScope {
     id: pane
@@ -22,7 +23,15 @@ FocusScope {
         { mode: "oldest", label: qsTr("Oldest"), glyph: "sort-oldest", tip: qsTr("Oldest first") },
         { mode: "size", label: qsTr("Size"), glyph: "sort-size", tip: qsTr("Biggest first") }
     ]
-    readonly property var currentSort: sortOrders.find(o => o.mode === backend.folder.sortMode) || sortOrders[0]
+    // The other orders yazi's `sort` reaches, which the menu leaves out.
+    readonly property var yaziSorts: [
+        { mode: "name-reverse", glyph: "sort-name", tip: qsTr("Sorted by name, Z to A") },
+        { mode: "size-reverse", glyph: "sort-size", tip: qsTr("Smallest first") },
+        { mode: "extension", glyph: "sort-kind", tip: qsTr("Sorted by extension") },
+        { mode: "extension-reverse", glyph: "sort-kind", tip: qsTr("Sorted by extension, Z to A") }
+    ]
+    readonly property var currentSort: sortOrders.find(o => o.mode === backend.folder.sortMode)
+                                       || yaziSorts.find(o => o.mode === backend.folder.sortMode) || sortOrders[0]
     // Ctrl+S and Ctrl+Shift+S, through the sort orders.
     function stepSort(by) {
         const i = sortOrders.findIndex(o => o.mode === backend.folder.sortMode)
@@ -53,9 +62,14 @@ FocusScope {
         const at = zoomSteps.indexOf(zoom)
         zoom = zoomSteps[Math.max(0, Math.min(zoomSteps.length - 1, (at < 0 ? 1 : at) + step))]
     }
+    readonly property var viewModes: ["trio", "columns", "list", "grid"]
     function cycleView() {
-        viewMode = viewMode === "columns" ? "list" : viewMode === "list" ? "grid" : "columns"
+        viewMode = viewModes[(viewModes.indexOf(viewMode) + 1) % viewModes.length]
     }
+    // yazi's line mode in the three columns: yazi.toml's, until `linemode`
+    // (m and a letter) picks another for this pane.
+    property string linemodeChosen: ""
+    readonly property string linemode: linemodeChosen || YaziConfig.linemode
 
     // The cursor's item, carried across a switch of view and a re-read of
     // the folder. By path: Recents can list two files of the same name.
@@ -260,6 +274,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+1"; enabled: pane.viewKeys; onActivated: pane.viewMode = "columns" }
     Shortcut { sequence: "Ctrl+2"; enabled: pane.viewKeys; onActivated: pane.viewMode = "list" }
     Shortcut { sequence: "Ctrl+3"; enabled: pane.viewKeys; onActivated: pane.viewMode = "grid" }
+    Shortcut { sequence: "Ctrl+4"; enabled: pane.viewKeys; onActivated: pane.viewMode = "trio" }
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; enabled: pane.viewKeys; onActivated: pane.zoomBy(1) }
     Shortcut { sequences: [StandardKey.ZoomOut]; enabled: pane.viewKeys; onActivated: pane.zoomBy(-1) }
     Shortcut { sequence: "Ctrl+0"; enabled: pane.viewKeys; onActivated: pane.zoom = 1 }
@@ -297,6 +312,20 @@ FocusScope {
         case "enter": if (current.isDir) backend.open(current.path); break
         case "back": backend.back(); break
         case "forward": backend.forward(); break
+        // To where the link under the cursor points, that item under the cursor.
+        case "follow": {
+            const target = current.path ? backend.statOf(current.path).target || "" : ""
+            if (target)
+                backend.showItem(target)
+            else
+                backend.showMessage(qsTr("%1 isn't a link").arg(current.name || ""))
+            break
+        }
+        // A path's folder, with it under the cursor.
+        case "reveal":
+            if (args.length > 0)
+                backend.showItem(args[0] === "~" || args[0].startsWith("~/") ? places.home + args[0].slice(1) : args[0])
+            break
         case "cd":
             if (opts.interactive)
                 pathBar.editPath()
@@ -315,6 +344,13 @@ FocusScope {
                 backend.open(current.path)
             break
         case "spot": backend.togglePreview(current.path || ""); break
+        case "sort": sortBy(args[0] || "", opts); break
+        case "linemode":
+            if (["none", "size", "mtime", "btime", "permissions", "owner"].includes(args[0] || ""))
+                linemodeChosen = args[0]
+            else
+                notYet(command)
+            break
         case "escape": escapeKey(); break
         case "toggle": toggleMark(); break
         case "toggle_all":
@@ -423,6 +459,48 @@ FocusScope {
         else if (chooser)
             chooser.cancel()
     }
+    // yazi's `sort`, on the orders Folio keeps: by name (alphabetical or
+    // natural, both the language's natural order here), modified time, size
+    // or extension, either way round, remembered for the folder as the sort
+    // menu's are. Folders first or mixed in is the window's, as in Folio.
+    function sortBy(by, opts) {
+        const reverse = opts.reverse === true || opts.reverse === "yes" || opts.reverse === "true"
+        const modes = {
+            alphabetical: ["name", "name-reverse"],
+            natural: ["name", "name-reverse"],
+            mtime: ["oldest", "modified"],
+            size: ["size-reverse", "size"],
+            extension: ["extension", "extension-reverse"]
+        }
+        if (!(by in modes)) {
+            notYet({ run: "sort " + by })
+            return
+        }
+        backend.chooseSort(modes[by][reverse ? 1 : 0])
+        if ("dir-first" in opts) {
+            const first = opts["dir-first"] === true || opts["dir-first"] === "yes" || opts["dir-first"] === "true"
+            if (first !== backend.folder.foldersFirst)
+                backend.setFoldersFirst(first)
+        }
+        sortSaid.say(currentSort.glyph, currentSort.tip)
+    }
+    // A mistake in keymap.toml or yazi.toml is said in the banner, when the
+    // pane opens and each time the file is saved with one, so it's never
+    // only in the log.
+    function sayConfigErrors() {
+        const error = KeyMap.error || YaziConfig.error
+        if (error)
+            backend.showMessage(qsTr("A setting can't be read: %1").arg(error))
+    }
+    Connections {
+        target: KeyMap
+        function onChanged() { pane.sayConfigErrors() }
+    }
+    Connections {
+        target: YaziConfig
+        function onChanged() { pane.sayConfigErrors() }
+    }
+    Component.onCompleted: Qt.callLater(sayConfigErrors)
     function notYet(command) {
         sortSaid.say("code", qsTr("%1 isn't in Tiroir yet").arg(command.run))
     }
@@ -899,13 +977,14 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.leftMargin: pane.viewMode === "grid" ? 24 : pane.viewMode === "list" ? 20 : 0
-            Layout.rightMargin: pane.viewMode === "columns" ? 0 : 24
+            Layout.rightMargin: pane.viewMode === "columns" || pane.viewMode === "trio" ? 0 : 24
             source: pane.viewMode === "list" ? "FolderList.qml"
                   : pane.viewMode === "columns" ? "FolderColumns.qml"
-                  : "FolderGrid.qml"
+                  : pane.viewMode === "grid" ? "FolderGrid.qml"
+                  : "FolderTrio.qml"
             // A new view picks up the selection the old one had.
             onLoaded: {
-                if (pane.viewMode === "columns")
+                if (pane.viewMode === "columns" || pane.viewMode === "trio")
                     item.detailsPane = pane
                 item.zoom = Qt.binding(() => pane.zoom)
                 if (pane.cursorLetGo)
@@ -921,7 +1000,7 @@ FocusScope {
             FolderDrop {
                 anchors.fill: parent
                 z: -1
-                enabled: pane.viewMode !== "columns"
+                enabled: pane.viewMode !== "columns" && pane.viewMode !== "trio"
                 folder: backend.path
                 items: view.item
             }
@@ -937,7 +1016,7 @@ FocusScope {
                 clip: true
                 // A search says it's looking until it finds something, or is done.
                 readonly property bool searching: backend.folder.loading && backend.folder.query.length > 0
-                visible: pane.viewMode !== "columns" && backend.folder.count === 0
+                visible: pane.viewMode !== "columns" && pane.viewMode !== "trio" && backend.folder.count === 0
                       && (!backend.folder.loading || searching) && backend.folder.error.length === 0
                 text: searching ? qsTr("Searching…")
                     : backend.folder.query || backend.folder.narrow
@@ -1046,6 +1125,11 @@ FocusScope {
                     }
                 }
             }
+        }
+        // yazi's status line, under the files.
+        StatusLine {
+            Layout.fillWidth: true
+            pane: pane
         }
     }
 

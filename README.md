@@ -32,18 +32,28 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | d / D | Move to the trash / delete permanently |
 | r | Rename |
 | . | Hidden files |
+| , then a letter | Sort: m/M modified, s/S size, a/A or n/N name, e/E extension (capital: the other way round) |
+| m then a letter | Shown after each name: s size, m modified, b created, p permissions, o owner, n nothing |
+| g f | Follow the link under the cursor |
 | f / s | Filter this folder / search here and below |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
 | Ctrl+L | Type a path |
+| Ctrl+1 / 2 / 3, Ctrl+4 | Folio's columns, list or grid; yazi's three columns |
 | Ctrl+Shift+N, Ctrl+P, Ctrl+N | New folder, pin the folder, new window |
 | F6, Shift+F6 | Sidebar, files and details |
 
 What yazi does that Tiroir doesn't yet says so in the window when its key is pressed.
 
+Tiroir opens in yazi's three columns: the folder above, the folder you're in, and a look at what's under the cursor. A status line under them says the mode, the item, what's selected or on the clipboard, its permissions and where you are in the folder.
+
 ### Your own keys
 
 `~/.config/tiroir/keymap.toml` is read over yazi's keymap the way yazi reads `~/.config/yazi/keymap.toml` (`keymap`, `prepend_keymap`, `append_keymap`), and followed as it's saved, so `cp ~/.config/yazi/keymap.toml ~/.config/tiroir/` works. A mistake in it is shown with its line, and yazi's own keymap stays in place.
+
+### Your own settings
+
+`~/.config/tiroir/yazi.toml` is read over yazi's defaults the same way, live. Tiroir follows `[mgr] ratio`, `linemode` and `scrolloff` so far; the rest is read and left for later. Colors always come from the Omarchy theme.
 
 ## Open and save dialogs
 

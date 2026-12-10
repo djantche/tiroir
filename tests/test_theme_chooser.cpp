@@ -1188,6 +1188,10 @@ private slots:
         QVERIFY(QTest::qWaitForWindowFocused(window));
         QTRY_VERIFY(window->property("settled").toBool());
         QCOMPARE(window->width(), 875);
+        // Folio's columns, which scroll sideways, rather than yazi's three.
+        window->setProperty("viewMode", QStringLiteral("columns"));
+        // The three columns' list goes once the event loop lets it.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTRY_COMPARE(backend->folder()->count(), 2);
 
         auto *pane = window->property("activePane").value<QQuickItem *>();

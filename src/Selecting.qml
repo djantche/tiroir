@@ -35,6 +35,21 @@ QtObject {
         placed()
     }
 
+    // yazi's scrolloff: after a move from the keyboard, `margin` rows stay
+    // in sight on the side the cursor went, as many as half the view holds,
+    // and the cursor's own row always does.
+    function keepInSight(row, margin, down) {
+        if (row < 0 || !view.positionViewAtIndex)
+            return
+        const last = view.count - 1
+        const behind = down ? Math.max(0, row - margin) : Math.min(last, row + margin)
+        const ahead = down ? Math.min(last, row + margin) : Math.max(0, row - margin)
+        view.forceLayout()
+        view.positionViewAtIndex(behind, ListView.Contain)
+        view.positionViewAtIndex(ahead, ListView.Contain)
+        view.positionViewAtIndex(row, ListView.Contain)
+    }
+
     // The item the cursor is on. Rows coming or going above it (a folder
     // opening in the list's tree) move the cursor's row without moving the
     // cursor: that isn't a move, and leaves the selection alone.

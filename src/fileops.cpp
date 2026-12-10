@@ -66,6 +66,7 @@ FileOps::FileOps(QObject *parent) : QObject(parent) {
             const QMimeData *data = clipboard->mimeData();
             const QStringList paths = data && data->hasFormat("x-special/gnome-copied-files") ? pathsFrom(data, &cut) : QStringList();
             m_cut.clear();
+            m_copied = cut ? 0 : int(paths.size());
             if (cut)
                 for (const QString &path : paths)
                     m_cut.insert(QDir::cleanPath(path));

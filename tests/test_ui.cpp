@@ -3020,12 +3020,13 @@ private slots:
         QTRY_COMPARE(backend.folder()->rowCount(), 7);
         Theme theme(home.filePath("theme"));
         FileOps fileOps;
+        // Before the engine, so its thumbnail jobs finish before it goes.
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fileOps", &fileOps);
         engine.rootContext()->setContextProperty("translator", QVariantMap{{"language", "en"}});
-        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
         QQmlComponent component(&engine);
         component.setData("import QtQuick\n"
@@ -3074,12 +3075,13 @@ private slots:
         QTRY_COMPARE(backend.folder()->rowCount(), 7);
         Theme theme(home.filePath("theme"));
         FileOps fileOps;
+        // Before the engine, so its thumbnail jobs finish before it goes.
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fileOps", &fileOps);
         engine.rootContext()->setContextProperty("translator", QVariantMap{{"language", "en"}});
-        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
         QQmlComponent component(&engine);
         // Five columns of 200 by 192, each tile drawn at 14..186 across.
@@ -4592,6 +4594,8 @@ private slots:
         auto fake = fakeDisks();
         Theme theme(home.filePath("theme"));
         FileOps fileOps;
+        // Before the engine, so its thumbnail jobs finish before it goes.
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fileOps", &fileOps);
@@ -4704,7 +4708,6 @@ private slots:
         // 3. PreviewPane's "Opens with" menu uses TiroirMenuItem.checked (never keys: "✓").
         Backend backend(home.path());
         Places places(home.path());
-        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
         engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("places", &places);
@@ -5602,7 +5605,7 @@ private slots:
         QMetaObject::invokeMethod(f.backend, "selectRequested", Q_ARG(QString, QStringLiteral("alpha.txt")));
         QTRY_VERIFY(f.pane->property("details").value<QObject *>() != nullptr);
 
-        // 1. Clicking the view button cycles columns -> list -> grid -> columns,
+        // 1. Clicking the view button cycles columns -> list -> grid -> trio -> columns,
         //    updating glyph, tooltip text, and columns preview pane availability.
         clickItem(f.window, viewBtn);
         QTRY_COMPARE(f.pane->property("viewMode").toString(), QStringLiteral("list"));
@@ -5613,8 +5616,15 @@ private slots:
         clickItem(f.window, viewBtn);
         QTRY_COMPARE(f.pane->property("viewMode").toString(), QStringLiteral("grid"));
         QCOMPARE(viewBtn->property("glyph").toString(), QStringLiteral("grid"));
-        QCOMPARE(viewBtn->property("text").toString(), QStringLiteral("Show as columns"));
+        QCOMPARE(viewBtn->property("text").toString(), QStringLiteral("Show as yazi's three columns"));
         QVERIFY(f.pane->property("details").value<QObject *>() == nullptr);
+
+        // yazi's three columns come after the grid, with their own preview.
+        clickItem(f.window, viewBtn);
+        QTRY_COMPARE(f.pane->property("viewMode").toString(), QStringLiteral("trio"));
+        QCOMPARE(viewBtn->property("glyph").toString(), QStringLiteral("trio"));
+        QCOMPARE(viewBtn->property("text").toString(), QStringLiteral("Show as columns"));
+        QTRY_VERIFY(f.pane->property("details").value<QObject *>() != nullptr);
 
         clickItem(f.window, viewBtn);
         QTRY_COMPARE(f.pane->property("viewMode").toString(), QStringLiteral("columns"));

@@ -229,7 +229,7 @@ void FolderModel::setShowHidden(bool show) {
 }
 
 void FolderModel::setSortMode(const QString &sort) {
-    if (sort == m_sort || !sortModes().contains(sort))
+    if (sort == m_sort || !isSortMode(sort))
         return;
     m_sort = sort;
     emit sortModeChanged();
@@ -247,7 +247,7 @@ void FolderModel::setFoldersFirst(bool foldersFirst) {
 }
 
 void FolderModel::setPath(const QString &path, const QString &sort, bool foldersFirst) {
-    const bool resort = sort != m_sort && sortModes().contains(sort);
+    const bool resort = sort != m_sort && isSortMode(sort);
     if (resort) {
         m_sort = sort;
         emit sortModeChanged();
@@ -1223,7 +1223,11 @@ QVector<FolderModel::Entry> FolderModel::search(const QString &root, const QStri
 QStringList FolderModel::sortModes() {
     // "modified" is newest first; it keeps its name so saved settings
     // from before "oldest" existed still read right.
-    return {"name", "kind", "modified", "oldest", "size"};
+    return {"name", "kind", "modified", "oldest", "size", "extension"};
+}
+
+bool FolderModel::isSortMode(const QString &sort) {
+    return sortModes().contains(sort.endsWith(QLatin1String("-reverse")) ? sort.chopped(8) : sort);
 }
 
 static QCollator collatorFor(const QLocale &locale) {
@@ -1235,17 +1239,33 @@ static QCollator collatorFor(const QLocale &locale) {
 
 // The order a sort mode names, read once rather than on every compare.
 struct Order {
-    explicit Order(const QString &sort, bool foldersFirst = false)
-        : newest(sort == "modified"), oldest(sort == "oldest"), size(sort == "size"), kind(sort == "kind"),
-          foldersFirst(foldersFirst) {}
-    bool newest, oldest, size, kind, foldersFirst;
+    explicit Order(const QString &mode, bool foldersFirst = false)
+        : reverse(mode.endsWith(QLatin1String("-reverse"))), foldersFirst(foldersFirst) {
+        const QString sort = reverse ? mode.chopped(8) : mode;
+        newest = sort == "modified";
+        oldest = sort == "oldest";
+        size = sort == "size";
+        kind = sort == "kind";
+        extension = sort == "extension";
+    }
+    bool reverse, foldersFirst;
+    bool newest = false, oldest = false, size = false, kind = false, extension = false;
 
     // Whether `a` comes before `b`, `collate` comparing their names (or,
-    // given true, their extensions) as a collator does.
+    // given true, their extensions) as a collator does. Reversed, the order
+    // is turned round but folders stay first when they come first.
     template <typename Collate>
     bool operator()(const FolderModel::Entry &a, const FolderModel::Entry &b, const Collate &collate) const {
         if (foldersFirst && a.isDir != b.isDir)
             return a.isDir;
+        if (reverse)
+            return before(b, a, [&](bool ext) { return -collate(ext); });
+        return before(a, b, collate);
+    }
+
+private:
+    template <typename Collate>
+    bool before(const FolderModel::Entry &a, const FolderModel::Entry &b, const Collate &collate) const {
         if (newest && a.modified != b.modified)
             return a.modified > b.modified;
         if (oldest && a.modified != b.modified)
@@ -1264,6 +1284,13 @@ struct Order {
             if (!a.isDir && !b.isDir && a.extension != b.extension)
                 return collate(true) < 0;
         }
+        // yazi's extension order: by extension, then name, folders having none.
+        if (extension) {
+            if (a.isDir != b.isDir)
+                return a.isDir;
+            if (!a.isDir && a.extension != b.extension)
+                return collate(true) < 0;
+        }
         return collate(false) < 0;
     }
 };
@@ -1278,7 +1305,8 @@ void FolderModel::sortEntries(QVector<Entry> &entries, const QString &sort, cons
     }
     const QCollator collator = collatorFor(locale);
     const Order comesBefore(sort, foldersFirst);
-    const bool byNameOnly = !comesBefore.newest && !comesBefore.oldest && !comesBefore.size && !comesBefore.kind;
+    const bool byNameOnly = !comesBefore.newest && !comesBefore.oldest && !comesBefore.size && !comesBefore.kind
+                            && !comesBefore.extension;
     // By name, every entry's key is needed up front. By date, size or kind,
     // compute name keys lazily on ties so sorting a large folder by date or
     // size skips generating thousands of unused ICU sort keys, while still
@@ -1289,7 +1317,7 @@ void FolderModel::sortEntries(QVector<Entry> &entries, const QString &sort, cons
             names[i].emplace(collator.sortKey(entries.at(i).name));
     }
     QHash<QString, QCollatorSortKey> extKeys;
-    if (comesBefore.kind) {
+    if (comesBefore.kind || comesBefore.extension) {
         for (const Entry &e : std::as_const(entries))
             if (!e.isDir && !extKeys.contains(e.extension))
                 extKeys.insert(e.extension, collator.sortKey(e.extension));
