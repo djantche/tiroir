@@ -6,7 +6,7 @@ The owner doesn't write Rust or C++ daily: explain choices in plain terms, keep 
 
 ## Where things come from
 
-- **Folio is the base.** This repository is a fork of `omacom/folio` (C++17, Qt 6 Quick, CMake), with its history. The `upstream` remote points at it. Every `Folio`/`folio`/`FOLIO` was renamed to `Tiroir`/`tiroir`/`TIROIR` (files, identifiers, app id, D-Bus names, portal, config and cache folders), so Tiroir installs and runs beside Folio. Cherry-picking an upstream fix means applying the same rename to it.
+- **Folio is the base.** Tiroir started from `omacom/folio`'s code (C++17, Qt 6 Quick, CMake), without its history or a remote pointing at it: this repository's history begins with Tiroir. Every `Folio`/`folio`/`FOLIO` was renamed to `Tiroir`/`tiroir`/`TIROIR` (files, identifiers, app id, D-Bus names, portal, config and cache folders), so Tiroir installs and runs beside Folio. Taking a fix from Folio means reading it on GitHub and applying it by hand, with the same rename.
 - **yazi is the specification.** `reference/yazi/` is a pruned copy of yazi's Rust sources, kept only to read. It is never built or linked; behavior is ported to C++, not translated line by line. `reference/README.md` says which crate holds what.
 - **The roadmap** is `plans/tiroir.md`: what is done, what is next, and the decisions taken. Update it when a milestone lands or a decision changes.
 

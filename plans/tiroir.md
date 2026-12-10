@@ -2,11 +2,11 @@
 
 yazi's way of moving through files, in Folio's window. Each milestone ends with `bin/test` green, the window checked with `omarchy agent look app`, and its keys listed in the `?` overlay and the README.
 
-Folio's own roadmap, as it stood when forked, is in the upstream history: `git show upstream/main:plans/folio.md`.
+Folio's own roadmap is in its repository, `plans/folio.md` on github.com/omacom/folio.
 
 ## 0. Setup (done)
 
-- Fork of Folio with its history, renamed to Tiroir everywhere, running beside Folio.
+- Started from Folio's code (not its history), renamed to Tiroir everywhere, running beside Folio.
 - Pruned yazi sources in `reference/yazi/` as the specification.
 - `AGENTS.md`, this roadmap, CI reading Folio's package recipe for dependencies.
 - Folio's split view removed.
