@@ -28,7 +28,12 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | ⏎ or o, O | Open, open with |
 | Tab | Preview |
 | Space, Ctrl+A, Ctrl+R, Esc | Mark, select all, invert, let go |
-| y / x / p, Ctrl+C / X / V | Copy, cut, paste |
+| v / V | Visual mode: select / unselect from here as you move |
+| y / x / p, Ctrl+C / X / V | Copy, cut, paste (copied items get a green mark, cut ones a red one) |
+| P, Y | Paste over what's there (it goes to the trash), forget what's copied |
+| - / _ | Link here to what's copied, absolutely / relatively |
+| a | New file, or folder when the name ends with / |
+| c then c, d, f, n | Copy the path, folder, name or name without extension as text |
 | d / D | Move to the trash / delete permanently |
 | r | Rename |
 | . | Hidden files |

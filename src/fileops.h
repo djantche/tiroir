@@ -56,6 +56,8 @@ public:
     int cutCount() const { return int(m_cut.size()); }
     int copiedCount() const { return m_copied; }
     Q_INVOKABLE bool isCut(const QString &path) const;
+    // Whether `path` itself is on the clipboard copied, for yazi's marker.
+    Q_INVOKABLE bool isCopied(const QString &path) const;
 
     // How far a piece of work has got, and whether it's been asked to stop:
     // the worker counts and checks, the UI thread shows and asks.
@@ -100,7 +102,7 @@ public:
         bool back = false;
     };
     // What undo names: the kind of change, and the item or how many.
-    enum Kind { Renaming, Moving, Copying, Duplicating, MakingFolder, Compressing, Extracting, Trashing };
+    enum Kind { Renaming, Moving, Copying, Duplicating, MakingFolder, Compressing, Extracting, Trashing, MakingFile };
     struct Change {
         Kind kind;
         QString name;
@@ -116,7 +118,18 @@ public:
     Q_INVOKABLE void copy(const QStringList &paths);
     Q_INVOKABLE void cut(const QStringList &paths);
     Q_INVOKABLE void yank(const QStringList &paths);
-    Q_INVOKABLE void paste(const QString &folder);
+    // Pastes into `folder`; `replace` (yazi's paste --force) answers every
+    // clash with Replace instead of asking, as the user chose by asking for it.
+    Q_INVOKABLE void paste(const QString &folder, bool replace = false);
+    // Lets go of what's yanked (yazi's unyank): the clipboard's files only,
+    // never text or a picture another app put there.
+    Q_INVOKABLE void unyank();
+    // The files on the clipboard, copied or cut, for yazi's link.
+    Q_INVOKABLE QStringList clipboardPaths() const;
+    // Links to `paths` in `folder` (yazi's link, link --relative and
+    // hardlink), each under its own name; a name that's taken is left as it
+    // is and said in `failed`. Returns how many were made.
+    Q_INVOKABLE int link(const QStringList &paths, const QString &folder, bool relative, bool hard);
     // Files dropped on a folder: moved when they're on the same drive,
     // copied from another drive, or as Ctrl (copy) and Shift (move) say.
     // Returns Qt::MoveAction when every file moved, Qt::CopyAction when
@@ -182,6 +195,9 @@ public:
     Q_INVOKABLE QString suggestNewFolderName(const QString &folder) const;
     // Makes a folder named `name` in `folder`; empty string on success, or why not.
     Q_INVOKABLE QString createFolder(const QString &folder, const QString &name);
+    // Makes an empty file named `name` in `folder`, never over one that's
+    // there (yazi's create); the problem in a sentence, or empty.
+    Q_INVOKABLE QString createFile(const QString &folder, const QString &name);
 
     // The apps that can open a file, from the desktop's MIME database:
     // {id, name, isDefault}, the default first. When `knownMime` is given,
@@ -399,11 +415,13 @@ private:
     static bool overlapsActiveWork(const QStringList &paths);
     // Copies or moves, first asking about each name that's taken, then off
     // the UI thread, showing how far it's got meanwhile.
-    void transferInBackground(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard);
+    void transferInBackground(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard,
+                              bool replace = false);
     // The same, but with work already under way here it waits its turn
     // rather than being refused. Returns true when started immediately,
     // false when queued (or empty).
-    bool transferOrQueue(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard);
+    bool transferOrQueue(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard,
+                         bool replace = false);
     bool canStartTransfer(const QStringList &paths, const QString &folder) const;
     // Keeps the event loop alive while queued work waits, even if the last window closes.
     void syncQueueLock();
@@ -443,6 +461,7 @@ private:
         Mode mode;
         bool releaseClipboard;
         QString label;
+        bool replace = false;
     };
     QList<Queued> m_queue;
     std::optional<QEventLoopLocker> m_queueLock;
@@ -456,6 +475,7 @@ private:
     // The clipboard's cut items, read once each time it changes.
     QSet<QString> m_cut;
     int m_copied = 0;
+    QSet<QString> m_copiedPaths;
     std::shared_ptr<Job> m_job;
     // The lane this pane's work under way is counted in.
     std::optional<Lane> m_lane;

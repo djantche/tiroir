@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 
+#include <QClipboard>
 #include <QSignalSpy>
 
 // yazi's keymap and the engine that runs it: the notation, the preset and a
@@ -470,7 +471,7 @@ keymap = [ { on = "x", run = "quit" } ]
         QTRY_VERIFY(listOf(dir + "/sub"));
         QVERIFY(qAbs(listOf(dir + "/sub")->width() - 3 * aboveWidth) <= 4);
 
-        // The status line: the mode, the position, and marking's count.
+        // The status line: the mode (yazi's, visual or not), the position.
         auto *position = f.pane->findChild<QQuickItem *>(QStringLiteral("statusPosition"));
         auto *mode = f.pane->findChild<QQuickItem *>(QStringLiteral("statusMode"));
         QVERIFY(position && mode);
@@ -478,10 +479,15 @@ keymap = [ { on = "x", run = "quit" } ]
         QCOMPARE(mode->property("mode").toString(), QString("NOR"));
         typeText(f.window, "gg");
         QTest::keyClick(f.window, Qt::Key_Space);
-        QTRY_COMPARE(mode->property("mode").toString(), QString("SEL"));
         QTRY_COMPARE(position->property("text").toString(), QString("2/4"));
+        QCOMPARE(mode->property("mode").toString(), QString("NOR"));
+        typeText(f.window, "v");
+        QTRY_COMPARE(mode->property("mode").toString(), QString("SEL"));
+        typeText(f.window, "V");
+        QTRY_COMPARE(mode->property("mode").toString(), QString("UNS"));
         QTest::keyClick(f.window, Qt::Key_Escape);
         QTRY_COMPARE(mode->property("mode").toString(), QString("NOR"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
 
         // , and a letter sort, as yazi's keys say; s also shows the sizes.
         typeText(f.window, ",s");
@@ -515,6 +521,150 @@ keymap = [ { on = "x", run = "quit" } ]
         QTRY_COMPARE(cursorName(), QString("link"));
         typeText(f.window, "gf");
         QTRY_COMPARE(cursorName(), QString("sub"));
+    }
+
+    void visualModeYankAndPasteAsYazi()
+    {
+        // Replacing puts what was there in the trash, which /tmp has none of.
+        QTemporaryDir data, dir;
+        const auto restore = dataHomeAt(data.path());
+        for (const char *name : {"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"})
+            write(dir.filePath(name), name);
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        write(dir.filePath("sub/b.txt"), "old");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("trio"), QSize(1200, 640), 6);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        auto *ops = f.pane->property("paneFileOps").value<FileOps *>();
+        QVERIFY(ops);
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+        const auto selectedNames = [&] {
+            QStringList names;
+            for (const QString &path : m->selectedPaths())
+                names << QFileInfo(path).fileName();
+            return names;
+        };
+
+        // v selects from where it started to the cursor, as it moves.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("a.txt"));
+        typeText(f.window, "jvjj");
+        QTRY_COMPARE(selectedNames(), (QStringList{"b.txt", "c.txt", "d.txt"}));
+        typeText(f.window, "k");
+        QTRY_COMPARE(selectedNames(), (QStringList{"b.txt", "c.txt"}));
+        // Escape leaves visual mode and keeps what it selected.
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QCOMPARE(f.pane->property("visual").toString(), QString());
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursorName(), QString("d.txt"));
+        QCOMPARE(selectedNames(), (QStringList{"b.txt", "c.txt"}));
+        // V takes rows out of the selection.
+        typeText(f.window, "kV");
+        QTRY_COMPARE(selectedNames(), (QStringList{"b.txt"}));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+
+        // y copies what's selected, lets go of the selection and marks it.
+        typeText(f.window, "y");
+        QTRY_COMPARE(ops->copiedCount(), 1);
+        QVERIFY(ops->isCopied(dir.filePath("b.txt")));
+        QTRY_COMPARE(m->selectedCount(), 1);
+        QTRY_VERIFY(findVisibleItem(f.window->contentItem(), [](QQuickItem *item) {
+            return item->objectName() == "yankMarker" && item->parentItem()
+                   && item->parentItem()->property("name").toString() == "b.txt";
+        }));
+        // Y lets go of the yank.
+        typeText(f.window, "Y");
+        QTRY_COMPARE(ops->copiedCount(), 0);
+
+        // P pastes over what's there without asking; p would ask.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("a.txt"));
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursorName(), QString("b.txt"));
+        typeText(f.window, "y");
+        QTRY_COMPARE(ops->copiedCount(), 1);
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "l");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
+        typeText(f.window, "P");
+        QTRY_COMPARE(QFile(dir.filePath("sub/b.txt")).size(), qint64(5));
+        QVERIFY(ops->clash().isEmpty());
+        QCOMPARE(QFile(data.filePath("Trash/files/b.txt")).size(), qint64(3));
+
+        // - links to what's yanked, _ the same relatively.
+        QVERIFY(QFile::remove(dir.filePath("sub/b.txt")));
+        typeText(f.window, "-");
+        QTRY_VERIFY(QFileInfo(dir.filePath("sub/b.txt")).isSymLink());
+        QCOMPARE(QFileInfo(dir.filePath("sub/b.txt")).symLinkTarget(), dir.filePath("b.txt"));
+        QVERIFY(QFile::remove(dir.filePath("sub/b.txt")));
+        typeText(f.window, "_");
+        QTRY_VERIFY(QFileInfo(dir.filePath("sub/b.txt")).isSymLink());
+        QCOMPARE(QFile::symLinkTarget(dir.filePath("sub/b.txt")), dir.filePath("b.txt"));
+        QCOMPARE(QFileInfo(dir.filePath("sub/b.txt")).readSymLink(), QString("../b.txt"));
+    }
+
+    void createRenameAndCopyText()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("photo.tar.gz"), "x");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("trio"), QSize(1200, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        auto *ops = f.pane->property("paneFileOps").value<FileOps *>();
+        QVERIFY(ops);
+        const auto field = [&]() -> QQuickItem * {
+            QQuickItem *item = f.window->activeFocusItem();
+            return item && item->property("cursorPosition").isValid() ? item : nullptr;
+        };
+
+        // a makes a file, or a folder when the name ends with /.
+        typeText(f.window, "a");
+        QTRY_VERIFY(field());
+        typeText(f.window, "notes.md");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(QFileInfo(dir.filePath("notes.md")).isFile());
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        typeText(f.window, "a");
+        QTRY_VERIFY(field());
+        typeText(f.window, "drafts/");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(QFileInfo(dir.filePath("drafts")).isDir());
+        QTRY_COMPARE(m->count(), 3);
+        // Undone like any new file.
+        QCOMPARE(ops->undoName(), QString("Undo New Folder"));
+
+        // r puts the cursor before the extension, a long one included.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QMetaObject::invokeMethod(f.backend, "selectRequested", Q_ARG(QString, QStringLiteral("photo.tar.gz")));
+        QTRY_COMPARE(f.pane->property("current").toMap().value("name").toString(), QString("photo.tar.gz"));
+        typeText(f.window, "r");
+        QTRY_VERIFY(field());
+        QCOMPARE(field()->property("cursorPosition").toInt(), 5);
+        QCOMPARE(field()->property("selectedText").toString(), QString());
+        typeText(f.window, "-1");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(dir.filePath("photo-1.tar.gz")));
+
+        // c then a letter copies the path, the folder, the name or the
+        // name without its extension, as text.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QMetaObject::invokeMethod(f.backend, "selectRequested", Q_ARG(QString, QStringLiteral("photo-1.tar.gz")));
+        QTRY_COMPARE(f.pane->property("current").toMap().value("name").toString(), QString("photo-1.tar.gz"));
+        typeText(f.window, "cc");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), dir.filePath("photo-1.tar.gz"));
+        typeText(f.window, "cd");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), dir.path());
+        typeText(f.window, "cf");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), QString("photo-1.tar.gz"));
+        typeText(f.window, "cn");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), QString("photo-1"));
     }
 };
 

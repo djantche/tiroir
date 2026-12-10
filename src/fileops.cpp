@@ -66,10 +66,10 @@ FileOps::FileOps(QObject *parent) : QObject(parent) {
             const QMimeData *data = clipboard->mimeData();
             const QStringList paths = data && data->hasFormat("x-special/gnome-copied-files") ? pathsFrom(data, &cut) : QStringList();
             m_cut.clear();
+            m_copiedPaths.clear();
             m_copied = cut ? 0 : int(paths.size());
-            if (cut)
-                for (const QString &path : paths)
-                    m_cut.insert(QDir::cleanPath(path));
+            for (const QString &path : paths)
+                (cut ? m_cut : m_copiedPaths).insert(QDir::cleanPath(path));
             emit clipboardChanged();
         };
         readCut();
@@ -173,6 +173,10 @@ QStringList FileOps::pathsFrom(const QMimeData *data, bool *cut) {
 bool FileOps::canPaste() const {
     const auto *clipboard = QGuiApplication::clipboard();
     return clipboard && !pathsFrom(clipboard->mimeData(), nullptr).isEmpty();
+}
+
+bool FileOps::isCopied(const QString &path) const {
+    return m_copiedPaths.contains(QDir::cleanPath(path));
 }
 
 bool FileOps::isCut(const QString &path) const {
@@ -881,7 +885,7 @@ QStringList FileOps::transfer(const QStringList &paths, const QString &folder, M
     return made;
 }
 
-void FileOps::paste(const QString &folder) {
+void FileOps::paste(const QString &folder, bool replace) {
     bool cut = false;
     const QStringList paths = pathsFrom(QGuiApplication::clipboard()->mimeData(), &cut);
     if (paths.isEmpty())
@@ -893,7 +897,49 @@ void FileOps::paste(const QString &folder) {
     }
     // Cut files are gone from where they were once moved; pasting them
     // again would find nothing, so the clipboard lets go of them.
-    transferOrQueue(paths, folder, cut ? Move : Copy, cut);
+    transferOrQueue(paths, folder, cut ? Move : Copy, cut, replace);
+}
+
+QStringList FileOps::clipboardPaths() const {
+    return pathsFrom(QGuiApplication::clipboard()->mimeData(), nullptr);
+}
+
+void FileOps::unyank() {
+    auto *clipboard = QGuiApplication::clipboard();
+    if (!pathsFrom(clipboard->mimeData(), nullptr).isEmpty())
+        clipboard->clear();
+}
+
+int FileOps::link(const QStringList &paths, const QString &folder, bool relative, bool hard) {
+    if (!QFileInfo(folder).isDir() || inTrash(folder)) {
+        emit failed(tr("Links can't be made here."));
+        return 0;
+    }
+    const QDir into(folder);
+    int made = 0;
+    QStringList problems;
+    for (const QString &path : paths) {
+        const QString name = QFileInfo(path).fileName();
+        const QString at = into.filePath(name);
+        if (taken(at)) {
+            problems << tr("%1 is already there").arg(name);
+            continue;
+        }
+        bool ok;
+        if (hard) {
+            ok = ::link(QFile::encodeName(path).constData(), QFile::encodeName(at).constData()) == 0;
+        } else {
+            const QString target = relative ? into.relativeFilePath(path) : QFileInfo(path).absoluteFilePath();
+            ok = ::symlink(QFile::encodeName(target).constData(), QFile::encodeName(at).constData()) == 0;
+        }
+        if (ok)
+            ++made;
+        else
+            problems << QStringLiteral("%1: %2").arg(name, QString::fromLocal8Bit(strerror(errno)));
+    }
+    if (!problems.isEmpty())
+        emit failed(problems.join('\n'));
+    return made;
 }
 
 bool FileOps::sameDrive(const QString &path, const QString &folder) {
@@ -1165,10 +1211,18 @@ static QStringList transferPaths(const QStringList &paths, const QString &folder
     return active;
 }
 
-void FileOps::transferInBackground(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard) {
+void FileOps::transferInBackground(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard,
+                                   bool replace) {
     // Each name that's taken is asked about before anything moves; the
-    // last answer starts it.
+    // last answer starts it. Asked to replace, nothing is asked.
     const QStringList clashing = clashes(paths, folder);
+    if (!clashing.isEmpty() && replace) {
+        QHash<QString, Choice> choices;
+        for (const QString &path : clashing)
+            choices.insert(path, Replace);
+        startTransfer(paths, folder, mode, releaseClipboard, choices);
+        return;
+    }
     if (!clashing.isEmpty()) {
         Pending pending{{}, {}, [=, this](const QHash<QString, Choice> &choices) {
                             startTransfer(paths, folder, mode, releaseClipboard, choices);
@@ -1204,12 +1258,13 @@ void FileOps::wakeQueues() {
 // as in other file managers, rather than being refused: four files for
 // four folders are dropped one after the other, not one each time the
 // last has finished.
-bool FileOps::transferOrQueue(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard) {
+bool FileOps::transferOrQueue(const QStringList &paths, const QString &folder, Mode mode, bool releaseClipboard,
+                              bool replace) {
     if (paths.isEmpty())
         return false;
     emit asked();
     if (m_queue.isEmpty() && canStartTransfer(paths, folder)) {
-        transferInBackground(paths, folder, mode, releaseClipboard);
+        transferInBackground(paths, folder, mode, releaseClipboard, replace);
         return true;
     }
     const bool moving = mode == Move || (mode == Drop && sameDrive(paths.first(), folder));
@@ -1219,7 +1274,7 @@ bool FileOps::transferOrQueue(const QStringList &paths, const QString &folder, M
     const QString label = count == 1 ? (moving ? tr("Move %1 to %2") : tr("Copy %1 to %2")).arg(name, into)
                           : moving   ? tr("Move %Ln items to %1", "", count).arg(into)
                                      : tr("Copy %Ln items to %1", "", count).arg(into);
-    m_queue << Queued{paths, folder, mode, releaseClipboard, label};
+    m_queue << Queued{paths, folder, mode, releaseClipboard, label, replace};
     syncQueueLock();
     emit queuedChanged();
     return false;
@@ -1231,7 +1286,7 @@ void FileOps::startQueued() {
         // has the work to show by the time nothing waits, and the new job's
         // event-loop locker is held before the queue's is released.
         const Queued next = m_queue.takeFirst();
-        transferInBackground(next.paths, next.folder, next.mode, next.releaseClipboard);
+        transferInBackground(next.paths, next.folder, next.mode, next.releaseClipboard, next.replace);
         syncQueueLock();
         emit queuedChanged();
     }
@@ -2242,6 +2297,28 @@ QString FileOps::createFolder(const QString &folder, const QString &name) {
     return {};
 }
 
+QString FileOps::createFile(const QString &folder, const QString &name) {
+    const QString clean = name.trimmed();
+    if (clean.isEmpty())
+        return {};
+    if (clean.contains('/'))
+        return tr("A name can't contain \"/\".");
+    if (!canStart(Lane::Files))
+        return tr("Try again once the work under way is done.");
+    if (!QFileInfo(folder).isDir() || inTrash(folder))
+        return tr("Files can't be made here.");
+    const QString destination = QDir::cleanPath(QDir(folder).filePath(clean));
+    if (taken(destination))
+        return tr("%1 already exists here.").arg(clean);
+    QFile file(destination);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return taken(destination) ? tr("%1 already exists here.").arg(clean) : tr("Couldn't create a file here.");
+    file.close();
+    remember({MakingFile, clean, 1, {identified({true, destination, {}})}});
+    emit done(folder, clean);
+    return {};
+}
+
 // Undo and redo.
 
 // Adds a change to the undos or redos, letting go of the oldest past the
@@ -2295,6 +2372,7 @@ QString FileOps::undoName() const {
     case Copying: return tr("Undo Copy");
     case Duplicating: return tr("Undo Duplicate");
     case MakingFolder: return tr("Undo New Folder");
+    case MakingFile: return tr("Undo New File");
     case Compressing: return tr("Undo Compress");
     case Extracting: return tr("Undo Extract");
     case Trashing: return tr("Undo Delete");
@@ -2316,6 +2394,7 @@ static QString didMessage(const FileOps::Change &change, bool undoing) {
     case FileOps::Duplicating:
         return undoing ? FileOps::tr("Undid duplicating %1.").arg(name) : FileOps::tr("Redid duplicating %1.").arg(name);
     case FileOps::MakingFolder:
+    case FileOps::MakingFile:
         return undoing ? FileOps::tr("Undid making %1.").arg(name) : FileOps::tr("Redid making %1.").arg(name);
     case FileOps::Compressing:
         return undoing ? FileOps::tr("Undid compressing into %1.").arg(name)

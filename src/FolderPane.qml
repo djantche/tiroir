@@ -363,24 +363,41 @@ FocusScope {
             else
                 backend.folder.invertSelection()
             break
+        // As yazi does: what's selected (or under the cursor) goes on the
+        // clipboard, and the selection is let go of.
         case "yank":
             if (!fileKeys || inTrash)
                 break
+            escapeVisual()
             if (opts.cut)
                 fileOps.cut(selectedPaths())
             else
                 fileOps.copy(selectedPaths())
+            escapeSelect()
             break
-        case "paste": if (fileKeys && !inTrash) fileOps.paste(backend.path); break
+        case "unyank": fileOps.unyank(); break
+        case "paste": if (fileKeys && !inTrash) fileOps.paste(backend.path, opts.force === true); break
+        case "link":
+        case "hardlink":
+            if (fileKeys && !inTrash)
+                linkYanked(command.name === "hardlink", opts.relative === true)
+            break
+        case "create": if (fileKeys && !inTrash && backend.path.startsWith("/")) openDialog("RenameDialog.qml", d => d.openCreate(backend.path, opts.dir === true)); break
+        case "copy": copyText(args[0] || "path"); break
+        case "visual_mode": visualMode(opts.unset === true); break
         case "remove":
             if (!fileKeys)
                 break
+            escapeVisual()
             if (opts.permanently)
                 confirmDelete(selectedPaths())
             else
                 deleteSelected()
             break
-        case "rename": if (fileKeys && !inTrash && current.path) openRename(current); break
+        case "rename":
+            if (fileKeys && !inTrash && current.path)
+                openDialog("RenameDialog.qml", d => d.openAt(current, opts.cursor || ""))
+            break
         case "filter": pathBar.narrowBy(""); break
         case "plugin":
             // Folio's search, by name in this folder and every one below it,
@@ -424,14 +441,15 @@ FocusScope {
         v.moveCursor(to, marking || backend.folder.selectedCount > 1)
     }
     // yazi's cursor moves without touching the selection, while Folio's
-    // views select what the cursor lands on. Until the selection works as
-    // yazi's (milestone 3), Space starts marking: the item it's pressed on
+    // views select what the cursor lands on. Both meet here: with nothing
+    // marked, the item the cursor selected is yazi's hovered one, which
+    // commands act on. Space (or v) starts marking: the item it's pressed on
     // stays selected (it already was, having the cursor), the next presses
     // add or remove theirs, and moving leaves the marks alone until Escape.
     property bool marking: false
     Connections {
         target: backend
-        function onPathChanged() { pane.marking = false }
+        function onPathChanged() { pane.marking = false; pane.escapeVisual() }
     }
     function toggleMark() {
         const v = view.item
@@ -442,22 +460,95 @@ FocusScope {
             v.toggleCursor()
         marking = true
     }
-    // Escape, in yazi's order: work under way (until the task manager has
-    // it), a problem the banner says, then a selection of several back to
-    // the cursor, then a filter or search. With nothing left, a file
-    // chooser's dialog is cancelled, as Escape does in any dialog.
+    // Escape, in yazi's order: visual mode (keeping what it selected),
+    // then work under way (until the task manager has it) and a problem the
+    // banner says, then a filter or search, then the selection back to the
+    // cursor. With nothing left, a file chooser's dialog is cancelled, as
+    // Escape does in any dialog.
     function escapeKey() {
-        if (fileOps.busy.length > 0)
+        if (visual)
+            escapeVisual()
+        else if (fileOps.busy.length > 0)
             fileOps.cancel()
         else if (backend.message.length > 0)
             backend.dismissMessage()
-        else if (backend.folder.selectedCount > 1 || marking) {
-            backend.folder.selectOnly(view.item ? view.item.currentIndex : -1)
-            marking = false
-        } else if (pathBar.searching)
+        else if (pathBar.searching)
             pathBar.endSearch()
+        else if (backend.folder.selectedCount > 1 || marking)
+            escapeSelect()
         else if (chooser)
             chooser.cancel()
+    }
+    function escapeSelect() {
+        backend.folder.selectOnly(view.item ? view.item.currentIndex : -1)
+        marking = false
+    }
+
+    // yazi's visual mode (v, V): from where it starts to the cursor, the
+    // rows are selected (or, with V, unselected) on top of what was before,
+    // as the cursor moves. Escape keeps the result.
+    property string visual: ""
+    property int visualStart: -1
+    property var visualBefore: []
+    function visualMode(unset) {
+        const v = view.item
+        if (!v || v.currentIndex < 0)
+            return
+        // The cursor's own row is no mark until Space or v made it one.
+        visualBefore = marking || backend.folder.selectedCount > 1 ? backend.folder.selectedPaths() : []
+        visualStart = v.currentIndex
+        visual = unset ? "unset" : "select"
+        marking = true
+        applyVisual()
+    }
+    function applyVisual() {
+        if (!visual || !view.item || currentIndex < 0)
+            return
+        const rows = new Set(visualBefore.map(p => backend.folder.indexOfPath(p)).filter(r => r >= 0))
+        for (let r = Math.min(visualStart, currentIndex); r <= Math.max(visualStart, currentIndex); ++r) {
+            if (visual === "unset")
+                rows.delete(r)
+            else
+                rows.add(r)
+        }
+        backend.folder.selectRows(Array.from(rows))
+    }
+    onCurrentIndexChanged: applyVisual()
+    function escapeVisual() {
+        visual = ""
+        visualBefore = []
+    }
+
+    // yazi's link, link --relative and hardlink: links here to what's
+    // yanked, copied or cut.
+    function linkYanked(hard, relative) {
+        const paths = fileOps.clipboardPaths()
+        if (paths.length === 0)
+            backend.showMessage(qsTr("Nothing is yanked to link to."))
+        else
+            fileOps.link(paths, backend.path, relative, hard)
+    }
+    // yazi's copy (c then a letter): the paths, folders, names or names
+    // without their extension of what's selected, one a line, as text.
+    function copyText(what) {
+        escapeVisual()
+        const paths = selectedPaths()
+        if (paths.length === 0)
+            return
+        const lines = paths.map(p => {
+            const name = p.slice(p.lastIndexOf("/") + 1)
+            const dot = fileOps.extensionStart(name, false)
+            switch (what) {
+            // A local file's url is its path.
+            case "dirname":
+            case "dirurl":
+            case "dirpath": return p.slice(0, Math.max(1, p.lastIndexOf("/")))
+            case "filename": return name
+            case "name_without_ext": return dot > 0 ? name.slice(0, dot) : name
+            default: return p
+            }
+        })
+        fileOps.yank(lines)
     }
     // yazi's `sort`, on the orders Folio keeps: by name (alphabetical or
     // natural, both the language's natural order here), modified time, size

@@ -31,6 +31,8 @@ Item {
     property bool cursor: false
     // Cut and not yet pasted: drawn in the colour of a disabled menu entry.
     readonly property bool cut: fileOps.cutCount > 0 && fileOps.isCut(path)
+    // Copied and waiting to be pasted (yazi's yanked).
+    readonly property bool copied: (fileOps.copiedCount || 0) > 0 && fileOps.isCopied(path)
     // In a column to the left: the folder the next column is showing.
     property bool trail: false
     property bool detailed: false
@@ -97,6 +99,20 @@ Item {
              : row.trail ? Qt.alpha(theme.foreground, 0.08)
              : row.pointerHovered ? Qt.alpha(theme.foreground, 0.05)
              : "transparent"
+    }
+
+    // yazi's markers, at the row's leading edge: green for copied, red for
+    // cut, as its theme draws them.
+    Rectangle {
+        objectName: "yankMarker"
+        visible: row.cut || row.copied
+        anchors.left: parent.left
+        anchors.leftMargin: 4
+        anchors.verticalCenter: parent.verticalCenter
+        width: 3
+        height: parent.height - 10
+        radius: Math.min(1.5, theme.radius)
+        color: row.cut ? theme.red : theme.green
     }
 
     RowLayout {

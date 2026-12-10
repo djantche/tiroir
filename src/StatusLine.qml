@@ -32,24 +32,25 @@ Rectangle {
         spacing: 12
 
         // yazi's mode names, which like key names aren't translated: normal,
-        // or marking with Space.
+        // or visual mode selecting (v) or unselecting (V).
         Rectangle {
             objectName: "statusMode"
-            readonly property string mode: line.pane.marking ? "SEL" : "NOR"
+            readonly property string mode: line.pane.visual === "select" ? "SEL" : line.pane.visual === "unset" ? "UNS" : "NOR"
+            readonly property bool visual: mode !== "NOR"
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: modeText.implicitWidth + 14
             implicitHeight: modeText.implicitHeight + 4
             radius: Math.min(4, theme.radius)
-            // Marking shows outlined, so the two modes differ at a glance in
+            // Visual mode shows outlined, so the modes differ at a glance in
             // any theme.
-            color: line.pane.marking ? "transparent" : theme.accent
+            color: visual ? "transparent" : theme.accent
             border.width: 1
             border.color: theme.accent
             TiroirText {
                 id: modeText
                 anchors.centerIn: parent
                 text: parent.mode
-                color: line.pane.marking ? theme.accent : theme.accentForeground
+                color: parent.visual ? theme.accent : theme.accentForeground
                 size: 11
                 font.bold: true
             }

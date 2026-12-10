@@ -596,5 +596,13 @@
     "many": "%Ln copiés",
     "other": "%Ln copiés"
   },
-  "A setting can't be read: %1": "Un réglage ne peut pas être lu : %1"
+  "A setting can't be read: %1": "Un réglage ne peut pas être lu : %1",
+  "Links can't be made here.": "Impossible de créer des liens ici.",
+  "%1 is already there": "%1 est déjà là",
+  "Files can't be made here.": "Impossible de créer des fichiers ici.",
+  "Couldn't create a file here.": "Impossible de créer un fichier ici.",
+  "Undo New File": "Annuler le nouveau fichier",
+  "Nothing is yanked to link to.": "Rien n’est copié vers quoi faire un lien.",
+  "Create": "Créer",
+  "A name, ending with / for a folder": "Un nom, terminé par / pour un dossier"
 }

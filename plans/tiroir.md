@@ -13,7 +13,7 @@ Folio's own roadmap, as it stood when forked, is in the upstream history: `git s
 
 ## 1. Key engine (done)
 
-`KeyMap` (preset + `~/.config/tiroir/keymap.toml`, live, errors shown), `KeyEngine` (chords, which-key popup, ahead of every Shortcut; arrows, Home, End and page keys left to Folio's views), the help built from the keymap, `look --keys`, and these commands mapped onto Folio: arrow, leave, enter, back, forward, cd, hidden, open, spot (Tab), escape, toggle (Space marks), toggle_all, yank, paste, remove, rename, filter (f), plugin fd (s), help (~, F1), quit/close. Others say they aren't there yet. F6 moves the keyboard between sidebar, files and details; a file chooser's filters are Ctrl+Shift+F. Space's marking is interim until the selection works as yazi's (milestone 3).
+`KeyMap` (preset + `~/.config/tiroir/keymap.toml`, live, errors shown), `KeyEngine` (chords, which-key popup, ahead of every Shortcut; arrows, Home, End and page keys left to Folio's views), the help built from the keymap, `look --keys`, and these commands mapped onto Folio: arrow, leave, enter, back, forward, cd, hidden, open, spot (Tab), escape, toggle (Space marks), toggle_all, yank, paste, remove, rename, filter (f), plugin fd (s), help (~, F1), quit/close. Others say they aren't there yet. F6 moves the keyboard between sidebar, files and details; a file chooser's filters are Ctrl+Shift+F. 
 
 What was planned:
 
@@ -35,11 +35,11 @@ What was planned:
 - `follow` (g f), `reveal`, `scrolloff` on keyboard moves; arrow, leave, enter, back, forward, cd and hidden came with milestone 1.
 - Left for later: yazi.toml's `sort_*` and `show_hidden` as defaults (Folio's stored ones still win), `show_symlink`.
 
-## 3. Selecting and yanking
+## 3. Selecting and yanking (done)
 
-- `toggle` (Space), `toggle_all` (C-a, C-r), `visual_mode` (v, V), `escape` (Esc) with yazi's order: visual mode, then selection, then filter and find.
-- `yank`, `yank --cut`, `unyank`, `paste`, `paste --force`, `link`, `link --relative`, `hardlink`, shown on the items (yanked and cut markers).
-- `remove` (d, to the trash), `remove --permanently` (D, asks first), `create` (a, a trailing `/` makes a folder), `rename` (r, cursor before the extension), `copy` (`c` sequences: path, dirpath, filename, name without extension).
+- The selection works as yazi's on top of Folio's: with nothing marked, the item under the cursor is what commands act on (Folio selects it, which reads the same); Space marks, and once something is marked moving leaves the marks alone. `toggle_all` (C-a, C-r), `visual_mode` (v selects, V unselects, from where it started to the cursor), and `escape` in yazi's order: visual mode, then a filter or search, then the selection. The status line shows NOR, SEL or UNS.
+- `yank` (y), `yank --cut` (x) and Ctrl+C/X/V go through the system clipboard, as Folio's copy and paste do, so yanked files paste in other apps too; yanking lets go of the selection. Copied items get a green marker, cut ones a red one. `unyank` (Y, X), `paste` (p), `paste --force` (P: what's there goes to the trash, undoably), `link` (-), `link --relative` (_), `hardlink` (C--).
+- `remove` (d, D), `create` (a; a trailing `/` makes a folder, undoable), `rename` (r, `--cursor` honoured), `copy` (c then c, d, f, n: path, folder, name, name without extension, as text; this takes the clipboard's place, as there's only one).
 
 ## 4. Tasks
 

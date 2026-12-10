@@ -553,5 +553,13 @@
     "one": "%Ln copied",
     "other": "%Ln copied"
   },
-  "A setting can't be read: %1": "A setting can't be read: %1"
+  "A setting can't be read: %1": "A setting can't be read: %1",
+  "Links can't be made here.": "Links can't be made here.",
+  "%1 is already there": "%1 is already there",
+  "Files can't be made here.": "Files can't be made here.",
+  "Couldn't create a file here.": "Couldn't create a file here.",
+  "Undo New File": "Undo New File",
+  "Nothing is yanked to link to.": "Nothing is yanked to link to.",
+  "Create": "Create",
+  "A name, ending with / for a folder": "A name, ending with / for a folder"
 }

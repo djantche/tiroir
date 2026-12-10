@@ -3483,7 +3483,8 @@ private slots:
 
         // 3) Ctrl+L switches cleanly from search to the path bar and cancels
         // any pending debounced search so it cannot fire in the next folder.
-        QTest::keyClick(window, Qt::Key_Slash);
+        // s is the search over the files (yazi's fd).
+        QTest::keyClick(window, Qt::Key_S);
         QTRY_VERIFY(window->activeFocusItem() && !pane->property("editingPath").toBool());
         type("alpha");
         QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
@@ -3496,7 +3497,7 @@ private slots:
         // Negative invariant: wait past PathBar's 150 ms searchDelay to confirm cancelled search never fires.
         QTest::qWait(220);
         QCOMPARE(backend->folder()->query(), QString());
-        QTest::keyClick(window, Qt::Key_Slash);
+        QTest::keyClick(window, Qt::Key_S);
         QTRY_VERIFY(window->activeFocusItem());
         QCOMPARE(window->activeFocusItem()->property("text").toString(), QString());
         QTest::keyClick(window, Qt::Key_Escape);
