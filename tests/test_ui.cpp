@@ -3800,12 +3800,16 @@ private slots:
             }
         }
         QVERIFY(contentCol);
-        const int naturalWidth = qMax(1280, qCeil(contentCol->implicitWidth()) + 96);
-        if (window->width() < naturalWidth) {
-            window->resize(naturalWidth, 800);
-            QTRY_VERIFY(card->width() >= contentCol->implicitWidth() + 47);
-            QCoreApplication::processEvents();
-        }
+        // A wider window can add a column, which changes the natural width again
+        // (the container's fallback fonts are wide), so ask for the new width
+        // each time until the card holds the content.
+        QTRY_VERIFY([&] {
+            const int naturalWidth = qMax(1280, qCeil(contentCol->implicitWidth()) + 96);
+            if (window->width() < naturalWidth)
+                window->resize(naturalWidth, 800);
+            return card->width() >= contentCol->implicitWidth() + 47;
+        }());
+        QCoreApplication::processEvents();
         const auto descriptions = findDescriptions();
         QVERIFY2(descriptions.size() >= 30, qPrintable(QString("only %1 descriptions found").arg(descriptions.size())));
         for (QQuickItem *desc : descriptions) {
@@ -8148,6 +8152,9 @@ private slots:
         f.places.pin(pinDir);
         QQuickItem *pinRow = nullptr;
         QTRY_VERIFY((pinRow = sidebarRowNamed("gamma")) != nullptr);
+        // The new row is laid out a moment after it appears, and its button's
+        // place is read once below: wait until the row sits below the places.
+        QTRY_VERIFY(pinRow->mapToScene(QPointF(0, 0)).y() > workRow->mapToScene(QPointF(0, 0)).y());
         QQuickItem *dismissBtn = findChildProp(pinRow, "glyph", QStringLiteral("close"));
         QVERIFY(dismissBtn);
         const QPoint dismissPt = dismissBtn->mapToScene(QPointF(dismissBtn->width() / 2, dismissBtn->height() / 2)).toPoint();
