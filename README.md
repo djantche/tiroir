@@ -34,12 +34,13 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | - / _ | Link here to what's copied, absolutely / relatively |
 | a | New file, or folder when the name ends with / |
 | c then c, d, f, n | Copy the path, folder, name or name without extension as text |
-| d / D | Move to the trash / delete permanently |
+| d / D | Move to the trash / delete permanently (it asks: y or n, h / l between the buttons) |
 | r | Rename |
 | . | Hidden files |
 | , then a letter | Sort: m/M modified, s/S size, a/A or n/N name, e/E extension (capital: the other way round) |
 | m then a letter | Shown after each name: s size, m modified, b created, p permissions, o owner, n nothing |
 | g f | Follow the link under the cursor |
+| w | Task manager: j / k choose, x cancels, ⏎ shows in full, w or Esc closes |
 | f / s | Filter this folder / search here and below |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
@@ -47,6 +48,10 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | Ctrl+1 / 2 / 3, Ctrl+4 | Folio's columns, list or grid; yazi's three columns |
 | Ctrl+Shift+N, Ctrl+P, Ctrl+N | New folder, pin the folder, new window |
 | F6, Shift+F6 | Sidebar, files and details |
+
+## Tasks
+
+Copies and moves run one at a time, in the order asked for; the status line shows that something is under way. `w` lists what runs, what waits and what failed, with its progress, speed and time left. A task that succeeds leaves the list; one that failed stays, with its errors, until `x` lets go of it. A long one that ends while Tiroir is out of sight is said in a notification.
 
 What yazi does that Tiroir doesn't yet says so in the window when its key is pressed.
 

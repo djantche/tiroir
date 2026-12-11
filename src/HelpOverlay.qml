@@ -12,7 +12,7 @@ Rectangle {
 
     signal dismissed()
 
-    color: Qt.rgba(0, 0, 0, 0.55)
+    color: "transparent"
 
     // ↑ ↓, Page Up, Page Down, Home and End, for a window too short for it
     // all. Tab stays here too, rather than going on to a button behind the
@@ -41,11 +41,11 @@ Rectangle {
     // user's included), each with yazi's own description, its keys merged
     // where several do the same. Reading KeyMap.error ties it to the
     // keymap's changes.
-    readonly property var keymapGroup: {
+    function keymapGroup(title, layer) {
         KeyMap.error
         const rows = []
         const byDesc = {}
-        for (const b of KeyMap.bindings("mgr")) {
+        for (const b of KeyMap.bindings(layer)) {
             const desc = b.desc || b.run
             if (!(desc in byDesc)) {
                 byDesc[desc] = [desc, []]
@@ -53,9 +53,9 @@ Rectangle {
             }
             byDesc[desc][1].push(b.on)
         }
-        return { title: qsTr("yazi's keys"), shortcuts: rows }
+        return { title: title, shortcuts: rows }
     }
-    property var groups: [keymapGroup,
+    property var groups: [keymapGroup(qsTr("yazi's keys"), "mgr"), keymapGroup(qsTr("Task manager"), "tasks"),
         { title: qsTr("Moving around"), shortcuts: [
             [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
             [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
@@ -89,9 +89,7 @@ Rectangle {
             [qsTr("Delete permanently (asks first)"), [["D"], ["Shift", "Delete"]]],
             [qsTr("Undo / redo"), [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]]],
             [qsTr("Pin or unpin the folder"), [["Ctrl", "P"]]],
-            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
-            [qsTr("Stop the work under way"), [["Escape"]]],
-            [qsTr("Clear what waits behind it"), [["Shift", "Escape"]]]
+            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]]
         ]},
         { title: qsTr("View"), shortcuts: [
             [qsTr("Columns, list or grid"), [["Ctrl", "1"], ["Ctrl", "2"], ["Ctrl", "3"]]],
@@ -153,7 +151,7 @@ Rectangle {
         height: Math.min(parent.height - overlay.cardMargin * 2, Math.ceil(content.implicitHeight) + overlay.cardPadding * 2)
         color: theme.background
         border.width: 1
-        border.color: Qt.alpha(theme.foreground, 0.16)
+        border.color: theme.accent
         radius: theme.radius
         // Clicks inside don't dismiss it.
         MouseArea { anchors.fill: parent }

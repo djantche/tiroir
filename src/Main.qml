@@ -63,8 +63,18 @@ ApplicationWindow {
             if (help.item)
                 help.item.forceActiveFocus()
         } else {
-            activePane.focusView()
+            returnKeyboard()
         }
+    }
+    // yazi's task manager (w), which has the keyboard while it's shown too.
+    property bool tasksVisible: false
+    onTasksVisibleChanged: returnKeyboard()
+    // To what's on top: the task manager, or else the files.
+    function returnKeyboard() {
+        if (tasksVisible && taskManager.item)
+            taskManager.item.forceActiveFocus()
+        else
+            activePane.focusView()
     }
     // yazi's three columns on a first launch; after that, whichever view
     // was used last.
@@ -101,10 +111,19 @@ ApplicationWindow {
     KeyEngine {
         id: keyEngine
         window: win
-        enabled: !!win.activePane && win.activePane.keys && !win.helpVisible
-        passThrough: ["<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>",
-                      "<PageUp>", "<PageDown>", "<S-PageUp>", "<S-PageDown>"]
-        onTriggered: commands => { if (win.activePane) win.activePane.runCommands(commands) }
+        // The task manager reads the keymap's [tasks] layer, all of it; a
+        // dialog that comes up over it takes the keys.
+        layer: win.tasksVisible ? "tasks" : "mgr"
+        enabled: !!win.activePane && !win.helpVisible
+                 && (win.tasksVisible ? !win.activePane.asking : win.activePane.keys)
+        passThrough: win.tasksVisible ? [] : ["<Up>", "<Down>", "<Left>", "<Right>", "<Home>", "<End>",
+                                              "<PageUp>", "<PageDown>", "<S-PageUp>", "<S-PageDown>"]
+        onTriggered: commands => {
+            if (win.tasksVisible && taskManager.item)
+                taskManager.item.runCommands(commands)
+            else if (win.activePane)
+                win.activePane.runCommands(commands)
+        }
     }
     readonly property alias keyEngine: keyEngine
 
@@ -197,6 +216,20 @@ ApplicationWindow {
             anchors.fill: parent
             active: !!chooser
             sourceComponent: ChooserBar { pane: win.activePane }
+        }
+
+        Loader {
+            id: taskManager
+            anchors.fill: parent
+            active: win.tasksVisible
+            visible: active
+            source: "TasksPanel.qml"
+            onLoaded: item.forceActiveFocus()
+        }
+        Connections {
+            target: taskManager.item
+            function onDismissed() { win.tasksVisible = false }
+            function onHelpAsked() { win.helpVisible = true }
         }
 
         Loader {

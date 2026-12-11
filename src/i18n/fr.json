@@ -75,8 +75,6 @@
   "Check the server": "Vérifier le serveur",
   "Choose": "Choisir",
   "Clear Recents": "Effacer les récents",
-  "Clear queue": "Vider la file",
-  "Clear what waits behind it": "Supprimer ce qui attend derrière",
   "Close": "Fermer",
   "Columns, list or grid": "Colonnes, liste ou grille",
   "Compress": "Compresser",
@@ -327,7 +325,6 @@
   "Newest first": "Les plus récents d’abord",
   "Next (%1)": "Suivant (%1)",
   "Next or previous sort order": "Ordre de tri suivant ou précédent",
-  "Next: %1": "Suivant : %1",
   "No USB drives or SD cards": "Aucun disque USB ni carte SD",
   "No app is set up to open %1.": "Aucune application n’est configurée pour ouvrir %1.",
   "No applications found.": "Aucune application trouvée.",
@@ -457,11 +454,9 @@
   "Show as columns": "Afficher en colonnes",
   "Show as grid": "Afficher en grille",
   "Show as list": "Afficher en liste",
-  "Show fewer": "Afficher moins",
   "Show hidden files": "Afficher les fichiers cachés",
   "Show in Home": "Afficher dans le dossier personnel",
   "Show only what matches, as you type": "N’afficher que les correspondances au fil de la saisie",
-  "Show the whole queue": "Afficher toute la file",
   "Show these shortcuts": "Afficher ces raccourcis",
   "Sidebar, panes and details": "Barre latérale, volets et détails",
   "Sign in": "Se connecter",
@@ -470,7 +465,6 @@
   "Something is still using it.": "Quelque chose l’utilise encore.",
   "Sorted by kind": "Trié par type",
   "Sorted by name": "Trié par nom",
-  "Stop the work under way": "Arrêter l’opération en cours",
   "Stopped after %L1 of %Ln items.": {
     "one": "Arrêté après %L1 sur %Ln élément.",
     "many": "Arrêté après %L1 sur %Ln éléments.",
@@ -485,7 +479,6 @@
   "Stopped extracting; nothing was extracted.": "Extraction arrêtée ; rien n’a été extrait.",
   "Stopped extracting; only part was extracted.": "Extraction arrêtée ; seule une partie a été extraite.",
   "Stopped partway: part of %1 is restored, to %2.": "Arrêté en cours : une partie de %1 a été restaurée vers %2.",
-  "Take out of the queue": "Retirer de la file",
   "Target": "Cible",
   "That drive is gone.": "Ce lecteur a disparu.",
   "The drive couldn't be opened.": "Impossible d’ouvrir le lecteur.",
@@ -604,5 +597,35 @@
   "Undo New File": "Annuler le nouveau fichier",
   "Nothing is yanked to link to.": "Rien n’est copié vers quoi faire un lien.",
   "Create": "Créer",
-  "A name, ending with / for a folder": "Un nom, terminé par / pour un dossier"
+  "A name, ending with / for a folder": "Un nom, terminé par / pour un dossier",
+  "Task manager": "Gestionnaire de tâches",
+  "Tasks": "Tâches",
+  "Nothing is running": "Rien en cours",
+  "Details": "Détails",
+  "To %1": "Vers %1",
+  "Waiting": "En attente",
+  "%1/s": "%1/s",
+  "%1:%2 left": "%1:%2 restantes",
+  "Done: %1": "Terminé : %1",
+  "Failed: %1": "Échec : %1",
+  "%Ln items left": {
+    "one": "%Ln élément restant",
+    "many": "%Ln éléments restants",
+    "other": "%Ln éléments restants"
+  },
+  "%Ln tasks": {
+    "one": "%Ln tâche",
+    "many": "%Ln tâches",
+    "other": "%Ln tâches"
+  },
+  "%Ln failed": {
+    "one": "%Ln échec",
+    "many": "%Ln échecs",
+    "other": "%Ln échecs"
+  },
+  "Link %Ln items": {
+    "one": "Lier %Ln élément",
+    "many": "Lier %Ln éléments",
+    "other": "Lier %Ln éléments"
+  }
 }

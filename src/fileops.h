@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QEventLoopLocker>
 #include <QObject>
 #include <QSet>
@@ -264,6 +265,15 @@ public:
     // Forgets every change, for tests.
     static void forgetHistory();
 
+    // Every pane's work under way and waiting, as Tasks lists it, and
+    // cancelling one of them by its id.
+    static QVariantList runningTasks();
+    static QVariantList queuedTasks();
+    static void cancelTask(int id);
+    // Work that took at least this long is said on the desktop when it ends
+    // with Tiroir not in use; shorter in tests.
+    static inline int longTaskMs = 10000;
+
     // Building blocks, kept static for tests.
     // Has every rename go as on a drive that can't rename without
     // replacing (some network ones), for tests.
@@ -411,7 +421,7 @@ private:
     // Runs a quick delete/trash off the UI thread alongside active file work
     // in this pane, as long as its paths don't overlap any active or pending work.
     template <typename Work, typename Done>
-    bool runBeside(const QStringList &paths, Work work, Done done);
+    bool runBeside(const QString &title, const QStringList &paths, Work work, Done done);
     static bool overlapsActiveWork(const QStringList &paths);
     // Copies or moves, first asking about each name that's taken, then off
     // the UI thread, showing how far it's got meanwhile.
@@ -455,6 +465,29 @@ private:
 
     QString m_busy;
     qreal m_progress = -1;
+    // What the task manager says of one piece of work under way.
+    struct Task {
+        int id = 0;
+        // What it does ("Copy a.mov to Footage"), what it works on, and
+        // where that goes, when it goes somewhere.
+        QString title;
+        QStringList from;
+        QString to;
+        std::shared_ptr<Job> job;
+        // Since it started, and since its first byte, for its speed.
+        QElapsedTimer started, copying;
+        qint64 copiedBefore = 0;
+    };
+    // The running task, what the next one will say of itself, and where the
+    // errors of the one finishing are collected.
+    std::optional<Task> m_task;
+    Task m_next;
+    QStringList *m_errors = nullptr;
+    // Keeps a task that failed, and says on the desktop that a long one ended.
+    void taskEnded(const Task &task, const QStringList &errors, bool cancelled, bool notify);
+    // Names what a task copies or moves, and where to.
+    static QString transferTitle(const QStringList &paths, const QString &folder, bool moving);
+    static QVariantMap described(const Task &task, const QString &doing);
     struct Queued {
         QStringList paths;
         QString folder;
@@ -462,6 +495,7 @@ private:
         bool releaseClipboard;
         QString label;
         bool replace = false;
+        int id = 0;
     };
     QList<Queued> m_queue;
     std::optional<QEventLoopLocker> m_queueLock;
@@ -482,8 +516,7 @@ private:
     // Paths touched by this pane's running job or side deletes, so a delete
     // beside an active copy never touches what's being copied or deleted.
     QStringList m_activePaths;
-    QList<std::pair<int, QStringList>> m_sideWork;
-    int m_nextSideId = 0;
+    QList<Task> m_sideWork;
     // Work waiting on answers about the names it would take: each item
     // whose name is taken, with the folder it's going into, and what
     // carries on once the last answer is in.

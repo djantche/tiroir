@@ -6142,6 +6142,50 @@ private slots:
         QVERIFY(QFile::exists(clashFrom.filePath("dup.txt")));
         ops.dropClash();
     }
+    void tasksListWhatRunsAndWaits()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        QVERIFY(QDir(dir.path()).mkpath("one"));
+        QVERIFY(QDir(dir.path()).mkpath("two"));
+        Tasks *tasks = Tasks::instance();
+        tasks->forgetFailed();
+        QList<Notifications::Note> notes;
+        Notifications::setSender([&](const Notifications::Note &note) { notes << note; return 1u; });
+        FileOps::longTaskMs = 0;
+        const auto restore = qScopeGuard([] {
+            FileOps::longTaskMs = 10000;
+            Notifications::setSender({});
+        });
+
+        // Nothing has come back from the worker before events are processed:
+        // one copy runs and the next waits.
+        FileOps ops;
+        ops.copy({dir.filePath("a.txt")});
+        ops.paste(dir.filePath("one"));
+        ops.paste(dir.filePath("two"));
+        const QVariantList list = tasks->list();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(tasks->active(), 2);
+        QCOMPARE(list.at(0).toMap().value("state").toString(), QString("running"));
+        QCOMPARE(list.at(0).toMap().value("title").toString(), QString("Copy a.txt to one"));
+        QCOMPARE(list.at(1).toMap().value("state").toString(), QString("queued"));
+        QCOMPARE(list.at(1).toMap().value("title").toString(), QString("Copy a.txt to two"));
+
+        // Cancelled while it waits, it never starts, and one that succeeded
+        // leaves the list.
+        tasks->cancel(list.at(1).toMap().value("id").toInt());
+        QCOMPARE(tasks->active(), 1);
+        QTRY_VERIFY(ops.busy().isEmpty());
+        QCOMPARE(tasks->active(), 0);
+        QCOMPARE(tasks->failed(), 0);
+        QVERIFY(QFile::exists(dir.filePath("one/a.txt")));
+        QVERIFY(!QFile::exists(dir.filePath("two/a.txt")));
+        // A long one that ends out of sight is said on the desktop.
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().summary, QString("Done: Copy a.txt to one"));
+    }
+
 };
 
 QTEST_MAIN(FileOpsTests)

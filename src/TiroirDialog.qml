@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The frame Rename, Confirm and the mount prompt share: a scrim over the
-// pane and a card in its middle, titled, holding the dialog's own fields
-// and buttons. A click on the scrim is the dialog's to answer; one on the
-// card stays there. Tab and Shift+Tab go round the dialog's own fields and
+// The frame Rename, Confirm and the mount prompt share: a card in the
+// middle of the pane, titled, holding the dialog's own fields and buttons.
+// The pane isn't dimmed behind it, but a click beside the card (the scrim)
+// is still the dialog's to answer; one on the card stays there. Tab and Shift+Tab go round the dialog's own fields and
 // buttons, never on to the buttons behind it.
 FocusScope {
     id: dialog
@@ -32,6 +32,17 @@ FocusScope {
         } while (!holds(next))
         next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
         reveal(next)
+    }
+    function stepButton(by) {
+        const buttons = []
+        for (let i = 0; i < actionsFlow.children.length; ++i) {
+            const child = actionsFlow.children[i]
+            if (child.visible && child.enabled)
+                buttons.push(child)
+        }
+        const at = buttons.findIndex(button => button.activeFocus)
+        if (at >= 0)
+            buttons[Math.max(0, Math.min(buttons.length - 1, at + by))].forceActiveFocus(Qt.TabFocusReason)
     }
     function reveal(item) {
         if (!item || !inContent(item) || flick.contentHeight <= flick.height)
@@ -82,7 +93,6 @@ FocusScope {
         }
     }
 
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55) }
     MouseArea { anchors.fill: parent; onClicked: dialog.scrimClicked() }
 
     Rectangle {
@@ -150,6 +160,20 @@ FocusScope {
 
                 Flow {
                     id: actionsFlow
+                    // The arrows, and vim's h j k l, go from button to
+                    // button, as Tab does; a button leaves them to the row.
+                    Keys.onPressed: (event) => {
+                        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier))
+                            return
+                        const mirrored = Qt.application.layoutDirection === Qt.RightToLeft
+                        const back = [mirrored ? Qt.Key_Right : Qt.Key_Left, Qt.Key_Up, Qt.Key_H, Qt.Key_K]
+                        const on = [mirrored ? Qt.Key_Left : Qt.Key_Right, Qt.Key_Down, Qt.Key_L, Qt.Key_J]
+                        const step = back.includes(event.key) ? -1 : on.includes(event.key) ? 1 : 0
+                        if (step === 0)
+                            return
+                        dialog.stepButton(step)
+                        event.accepted = true
+                    }
                     Layout.fillWidth: true
                     visible: children.length > 0
                     // Right-aligned while every visible button fits on one line; wraps onto

@@ -2,9 +2,10 @@ import QtQuick
 import QtQuick.Layouts
 
 // Asks before something that can't be undone (emptying the trash, deleting
-// for good). Enter confirms, Escape or a click outside cancels. Asked about
-// erasing a whole drive, Enter cancels instead, and the button that erases
-// it is red: that one only goes ahead when it's chosen.
+// for good). Enter or yazi's y confirms; n, Escape or a click outside
+// cancels. Asked about erasing a whole drive, Enter cancels instead and y
+// does nothing, and the button that erases it is red: that one only goes
+// ahead when it's chosen.
 TiroirDialog {
     id: dialog
 
@@ -39,6 +40,18 @@ TiroirDialog {
     }
 
     Keys.onEscapePressed: dialog.close()
+    // yazi's [confirm] keys.
+    Keys.onPressed: (event) => {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier))
+            return
+        if (event.key === Qt.Key_N)
+            dialog.close()
+        else if (event.key === Qt.Key_Y && !dialog.erasing)
+            dialog.accept()
+        else
+            return
+        event.accepted = true
+    }
 
     // Aligned explicitly, so that it's mirrored: a message that starts with
     // a file name would otherwise follow the name's script.

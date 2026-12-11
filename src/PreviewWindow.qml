@@ -12,10 +12,20 @@ ApplicationWindow {
     id: win
     // Never bigger than the screen it opens on: smaller screens keep a margin
     // all around, the bar included.
-    width: Math.min(1100, Math.round(Screen.width * 0.85))
-    height: Math.min(760, Math.round(Screen.height * 0.85))
-    minimumWidth: 480
-    minimumHeight: 360
+    readonly property int openWidth: Math.min(1100, Math.round(Screen.width * 0.85))
+    readonly property int openHeight: Math.min(760, Math.round(Screen.height * 0.85))
+    width: openWidth
+    height: openHeight
+    // A preview floats over the files. Hyprland floats a window that opens
+    // with one size only, with no window rule to write, so it opens that
+    // way and can be resized once it's on screen.
+    property bool placed: false
+    minimumWidth: placed ? 480 : openWidth
+    minimumHeight: placed ? 360 : openHeight
+    maximumWidth: placed ? 16777215 : openWidth
+    maximumHeight: placed ? 16777215 : openHeight
+    onFrameSwapped: if (!placed && !settle.running) settle.start()
+    Timer { id: settle; interval: 300; onTriggered: win.placed = true }
     visible: true
     title: previewer.item.name || "Tiroir"
     color: theme.darkBackground

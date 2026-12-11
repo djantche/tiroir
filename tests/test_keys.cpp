@@ -319,9 +319,9 @@ keymap = [ { on = "x", run = "quit" } ]
         // What Tiroir doesn't do yet is said, not ignored.
         auto *said = f.pane->findChild<QQuickItem *>(QStringLiteral("sortSaid"));
         QVERIFY(said);
-        typeText(f.window, "w");
+        typeText(f.window, "tt");
         QTRY_VERIFY(said->isVisible());
-        QVERIFY(said->property("text").toString().contains("tasks:show"));
+        QVERIFY(said->property("text").toString().contains("tab_create"));
 
         // ~ opens the help, and while it's up the keys are its own.
         const int before = cursor();
@@ -365,6 +365,97 @@ keymap = [ { on = "x", run = "quit" } ]
         QVERIFY(QFile::exists(dir.filePath("a.txt")));
         QVERIFY(!QFile::exists(dir.filePath("sub/a.txt")));
         QVERIFY(f.window->isVisible());
+    }
+
+    void taskManagerKeepsWhatFailedUntilItsLetGoOf()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        Tasks::instance()->forgetFailed();
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // A link where the name is taken can't be made.
+        typeText(f.window, "y-");
+        QTRY_COMPARE(Tasks::instance()->failed(), 1);
+        auto *failed = f.pane->findChild<QQuickItem *>(QStringLiteral("statusFailed"));
+        QVERIFY(failed);
+        QTRY_VERIFY(failed->isVisible());
+
+        const auto shown = [&](const char *name) {
+            return findVisibleItem(f.window->contentItem(), [&](QQuickItem *item) { return item->objectName() == name; });
+        };
+        const auto textOf = [&](const char *name) {
+            QQuickItem *item = shown(name);
+            return item ? item->property("text").toString() : QString();
+        };
+
+        // w opens the task manager, which has the keyboard.
+        typeText(f.window, "w");
+        QTRY_VERIFY(f.window->property("tasksVisible").toBool());
+        QTRY_VERIFY(textOf("taskTitle").startsWith("Link 1 item"));
+        QVERIFY(!f.pane->property("keys").toBool());
+
+        // Enter shows it in full; Escape folds it back, then closes.
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(textOf("taskErrors").contains("a.txt is already there"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!shown("taskErrors"));
+        QVERIFY(f.window->property("tasksVisible").toBool());
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!f.window->property("tasksVisible").toBool());
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // The help over it gives it the keyboard back.
+        typeText(f.window, "w~");
+        QTRY_VERIFY(f.window->property("helpVisible").toBool());
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!f.window->property("helpVisible").toBool());
+        QVERIFY(f.window->property("tasksVisible").toBool());
+
+        // x lets go of it, and w closes.
+        QTRY_VERIFY(shown("taskRow"));
+        typeText(f.window, "x");
+        QTRY_COMPARE(Tasks::instance()->failed(), 0);
+        QTRY_VERIFY(shown("noTasks"));
+        typeText(f.window, "w");
+        QTRY_VERIFY(!f.window->property("tasksVisible").toBool());
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+    }
+
+    void dialogsAreAnsweredFromTheKeyboard()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        const auto focused = [&] {
+            QQuickItem *item = f.window->activeFocusItem();
+            return item ? item->property("text").toString() : QString();
+        };
+
+        // D asks first; h and l, as the arrows, go between the buttons.
+        typeText(f.window, "D");
+        QTRY_COMPARE(focused(), QString("Delete"));
+        typeText(f.window, "h");
+        QTRY_COMPARE(focused(), QString("Cancel"));
+        QTest::keyClick(f.window, Qt::Key_Right);
+        QTRY_COMPARE(focused(), QString("Delete"));
+        // n cancels and leaves the file; y deletes it.
+        typeText(f.window, "n");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QVERIFY(QFile::exists(dir.filePath("a.txt")));
+        typeText(f.window, "D");
+        QTRY_COMPARE(focused(), QString("Delete"));
+        typeText(f.window, "y");
+        QTRY_VERIFY(!QFile::exists(dir.filePath("a.txt")));
     }
 
     void yaziTomlIsReadOverThePreset()

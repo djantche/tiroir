@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Tiroir 1.0
 import "Format.js" as Format
 
 // yazi's status line, under the files: the mode, the item under the cursor
@@ -16,6 +17,11 @@ Rectangle {
     // A file chooser's or a test's stand-in may not count the clipboard.
     readonly property int cut: fileOps.cutCount || 0
     readonly property int copied: fileOps.copiedCount || 0
+
+    function showTasks() {
+        if (pane.host)
+            pane.host.tasksVisible = true
+    }
 
     implicitHeight: Math.round(26 * theme.textScale)
     color: Qt.alpha(theme.foreground, 0.04)
@@ -63,8 +69,53 @@ Rectangle {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignLeft
             text: line.hasItem ? line.item.name : ""
+            color: theme.foreground
             size: 12
             elide: Text.ElideMiddle
+        }
+        // What runs in the task manager, a click or w away. Work that ends
+        // at once never flashes it.
+        Row {
+            id: working
+            objectName: "statusTasks"
+            readonly property int active: Tasks.active
+            property bool shown: false
+            visible: shown && active > 0
+            spacing: 6
+            Layout.alignment: Qt.AlignVCenter
+            onActiveChanged: {
+                if (active === 0) {
+                    soon.stop()
+                    shown = false
+                } else if (!shown && !soon.running) {
+                    soon.start()
+                }
+            }
+            Component.onCompleted: shown = active > 0
+            Timer { id: soon; interval: 500; onTriggered: working.shown = true }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(48 * theme.textScale)
+                height: Math.max(3, Math.round(3 * theme.textScale))
+                color: Qt.alpha(theme.foreground, 0.12)
+                Rectangle {
+                    anchors.left: parent.left
+                    height: parent.height
+                    width: Math.round(parent.width * (Tasks.progress < 0 ? 1 : Math.min(1, Tasks.progress)))
+                    color: Qt.alpha(theme.accent, Tasks.progress < 0 ? 0.4 : 1)
+                }
+            }
+            Said {
+                text: qsTr("%Ln tasks", "", working.active)
+                TapHandler { onTapped: line.showTasks() }
+            }
+        }
+        Said {
+            objectName: "statusFailed"
+            visible: Tasks.failed > 0
+            text: qsTr("%Ln failed", "", Tasks.failed)
+            color: theme.red
+            TapHandler { onTapped: line.showTasks() }
         }
         Said {
             objectName: "statusSelected"

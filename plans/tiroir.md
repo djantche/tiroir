@@ -41,10 +41,14 @@ What was planned:
 - `yank` (y), `yank --cut` (x) and Ctrl+C/X/V go through the system clipboard, as Folio's copy and paste do, so yanked files paste in other apps too; yanking lets go of the selection. Copied items get a green marker, cut ones a red one. `unyank` (Y, X), `paste` (p), `paste --force` (P: what's there goes to the trash, undoably), `link` (-), `link --relative` (_), `hardlink` (C--).
 - `remove` (d, D), `create` (a; a trailing `/` makes a folder, undoable), `rename` (r, `--cursor` honoured), `copy` (c then c, d, f, n: path, folder, name, name without extension, as text; this takes the clipboard's place, as there's only one).
 
-## 4. Tasks
+## 4. Tasks (done)
 
-- yazi's task manager (`w`) on top of Folio's `FileOps` queue: every copy, move, link, delete and shell command as a task, with a progress bar, speed, remaining files, cancel (`x`) and inspect (Enter).
-- A compact progress indicator in the status line while tasks run, and a notification when a long one ends with the window in the background.
+- yazi's task manager (`w`, `TasksPanel.qml`), a panel over the files, run by the keymap's `[tasks]` layer: `j`/`k`, `x` cancel, Enter for the files, destination and errors, `w` or Escape to close, `~` help.
+- `Tasks` (tasks.{h,cpp}) lists every pane's `FileOps` work: copies and moves with speed, time left and items left, trash, delete, compress, extract, undo, drive work, and links that failed. Shell commands join with milestone 7.
+- Folio's one-at-a-time queue is kept rather than yazi's parallel workers: it's safer and as fast on one disk. Trash and delete still run beside a copy.
+- Succeeded and cancelled tasks leave the list; failed ones stay until `x`.
+- The banner keeps only problems, notices and slow connections: file work is a small bar and count in the status line, and Escape no longer cancels it.
+- A desktop notification when work of 10 s or more ends with Tiroir out of sight.
 
 ## 5. Tabs
 

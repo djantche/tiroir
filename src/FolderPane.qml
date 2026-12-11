@@ -86,13 +86,20 @@ FocusScope {
     // Whether a path is being typed in the pane's bar.
     readonly property bool editingPath: pathBar.editing
     // Whether a modal dialog or the shortcuts overlay covers the pane.
-    readonly property bool modalOpen: asking || (!!host && (!!host.helpVisible || !!host.chooserAsking))
+    readonly property bool modalOpen: asking || (!!host && (!!host.helpVisible || !!host.tasksVisible || !!host.chooserAsking))
     readonly property bool typing: modalOpen || pathBar.editing || pathBar.searchFocused || (!!host && !!host.chooserTyping)
     // Whether one of the pane's dialogs is up, waiting on an answer.
     readonly property bool asking: (!!dialogLoader.item && dialogLoader.item.visible)
                                 || !!fileOps.clash.name
                                 || backend.mounter.asking
-    onAskingChanged: if (!asking) focusView()
+    onAskingChanged: {
+        if (asking)
+            return
+        if (host && host.tasksVisible)
+            host.returnKeyboard()
+        else
+            focusView()
+    }
     function showFileMenu(item, folder, anchor, at, openedWithShift) {
         fileMenuLoader.active = true
         fileMenuLoader.item.show(item, folder, anchor, at, openedWithShift === true)
@@ -233,17 +240,12 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Z"; enabled: pane.paneKeys; onActivated: fileOps.undo() }
     Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: pane.paneKeys; onActivated: fileOps.redo() }
     Shortcut { sequences: [StandardKey.SelectAll]; enabled: pane.keys; onActivated: backend.folder.selectAll() }
-    // Escape stops file work under way; otherwise it dismisses a problem
-    // the banner says, narrows a selection of several back to the cursor,
-    // then ends a search.
-    Shortcut { sequence: "Escape"; enabled: pane.keys && fileOps.busy.length > 0; onActivated: fileOps.cancel() }
-    // The banner's buttons stay out of the keyboard's way, as Cancel does:
-    // Escape stops the work under way, and with Shift, lets go of all that
-    // waits behind it.
-    Shortcut { sequence: "Shift+Escape"; enabled: pane.keys && (fileOps.queued || 0) > 0; onActivated: fileOps.clearQueue() }
+    // Escape dismisses a problem the banner says, narrows a selection of
+    // several back to the cursor, then ends a search. File work is stopped
+    // in the task manager, as in yazi.
     Shortcut {
         sequence: "Escape"
-        enabled: pane.keys && fileOps.busy.length === 0
+        enabled: pane.keys
                  && (backend.message.length > 0 || backend.folder.selectedCount > 1
                      || backend.folder.query.length > 0 || backend.folder.narrow.length > 0)
         onActivated: {
@@ -302,6 +304,11 @@ FocusScope {
     function runCommand(command) {
         const args = command.args
         const opts = command.opts
+        if (command.layer === "tasks" && command.name === "show") {
+            if (host)
+                host.tasksVisible = true
+            return
+        }
         if (command.layer !== "mgr") {
             notYet(command)
             return
@@ -461,15 +468,12 @@ FocusScope {
         marking = true
     }
     // Escape, in yazi's order: visual mode (keeping what it selected),
-    // then work under way (until the task manager has it) and a problem the
-    // banner says, then a filter or search, then the selection back to the
-    // cursor. With nothing left, a file chooser's dialog is cancelled, as
+    // then a problem the banner says, then a filter or search, then the
+    // selection back to the cursor. With nothing left, a file chooser's dialog is cancelled, as
     // Escape does in any dialog.
     function escapeKey() {
         if (visual)
             escapeVisual()
-        else if (fileOps.busy.length > 0)
-            fileOps.cancel()
         else if (backend.message.length > 0)
             backend.dismissMessage()
         else if (pathBar.searching)
@@ -793,79 +797,34 @@ FocusScope {
         // Room for the path bar, which is drawn on top so it can reach over
         // the sidebar.
         Item { Layout.fillWidth: true; implicitHeight: pathBar.implicitHeight }
-        // Work that ends within a second, as most deletes and copies do,
-        // never flashes the banner: what's under way shows once it has
-        // taken a second. The timer starts when the work does, so progress
-        // updates don't keep putting it off.
+        // Slow work of the backend's own (connecting to a server) that ends
+        // within a second never flashes the banner. File work is in the
+        // task manager and the status line.
         Timer {
             id: slowWork
             interval: 1000
-            readonly property string working: backend.busy || fileOps.busy
+            readonly property string working: backend.busy
             property bool shown: false
-            // Between one copy and the next that waited behind it, the
-            // banner stays up briefly until the next begins, without holding
-            // stale text while a clash is open or another pane blocks it.
-            readonly property int queued: fileOps.queued || 0
-            readonly property bool clashing: !!(fileOps.clash && fileOps.clash.name)
-            property string last: ""
-            function clear() {
-                stop()
-                queueGap.stop()
-                shown = false
-                last = ""
-            }
             onWorkingChanged: {
-                if (working) {
-                    queueGap.stop()
-                    last = working
-                    if (!shown && !running)
-                        start()
-                } else if (queued === 0 || clashing) {
-                    clear()
-                } else {
-                    queueGap.restart()
+                if (!working) {
+                    stop()
+                    shown = false
+                } else if (!shown && !running) {
+                    start()
                 }
             }
-            onQueuedChanged: {
-                if (queued === 0 && !working)
-                    clear()
-            }
-            onClashingChanged: {
-                if (clashing && !working)
-                    clear()
-            }
             onTriggered: shown = working.length > 0
-        }
-        Timer {
-            id: queueGap
-            interval: 150
-            onTriggered: if (!slowWork.working) slowWork.clear()
         }
         // Problems and slow work are said in the window, not swallowed.
         Rectangle {
             id: statusBanner
-            readonly property bool showingFileWork: fileOps.busy.length > 0 && bannerText.text === fileOps.busy
-            readonly property bool showingWork: showingFileWork || (backend.busy.length > 0 && bannerText.text === backend.busy)
-            readonly property real workProgress: showingFileWork && typeof fileOps.progress === "number" ? fileOps.progress : -1
+            readonly property bool showingWork: backend.busy.length > 0 && bannerText.text === backend.busy
             Layout.fillWidth: true
             implicitHeight: Math.max(Math.round(40 * theme.textScale),
                                      Math.ceil(bannerRow.implicitHeight) + (showingWork ? progressTrack.height + 4 : 4))
             visible: bannerText.text.length > 0
             clip: true
             color: backend.message.length > 0 || backend.folder.error.length > 0 ? Qt.alpha(theme.red, 0.14) : Qt.alpha(theme.accent, 0.10)
-
-            // Subtle banner sweep behind determinate file work, reinforcing
-            // the bar along the bottom edge.
-            Rectangle {
-                id: progressWash
-                visible: statusBanner.showingWork && statusBanner.workProgress >= 0
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                width: Math.round(parent.width * Math.max(0, Math.min(1, statusBanner.workProgress)))
-                color: Qt.alpha(theme.accent, 0.10)
-                Behavior on width { enabled: progressWash.visible; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            }
 
             RowLayout {
                 id: bannerRow
@@ -876,19 +835,9 @@ FocusScope {
                 TiroirText {
                     id: bannerText
                     Layout.fillWidth: true
-                    text: backend.message || backend.folder.error || (slowWork.shown ? slowWork.working || slowWork.last : "") || backend.notice
+                    text: backend.message || backend.folder.error || (slowWork.shown ? slowWork.working : "") || backend.notice
                     color: theme.brightForeground
                     elide: Text.ElideRight
-                }
-                // File work can be stopped where it's shown. A click leaves
-                // the keyboard with the files, since the button goes once
-                // the work stops.
-                PlainButton {
-                    visible: statusBanner.showingFileWork
-                    focusPolicy: Qt.NoFocus
-                    implicitHeight: Math.max(Math.round(28 * theme.textScale), Math.ceil(implicitContentHeight) + 8)
-                    text: qsTr("Cancel")
-                    onClicked: fileOps.cancel()
                 }
                 IconButton {
                     visible: backend.message.length > 0
@@ -898,9 +847,8 @@ FocusScope {
                 }
             }
 
-            // Progress bar along the bottom edge of the banner: determinate
-            // when total bytes or items are known, sliding while measuring a
-            // huge folder or running open-ended work.
+            // The work has no fraction to show: a bar sliding along the
+            // bottom edge.
             Item {
                 id: progressTrack
                 objectName: "progressBar"
@@ -916,20 +864,8 @@ FocusScope {
                     color: Qt.alpha(theme.foreground, 0.12)
                 }
                 Rectangle {
-                    id: progressFill
-                    objectName: "progressFill"
-                    visible: statusBanner.workProgress >= 0
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    width: Math.round(parent.width * Math.max(0, Math.min(1, statusBanner.workProgress)))
-                    color: theme.accent
-                    Behavior on width { enabled: progressFill.visible; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                }
-                Rectangle {
                     id: indeterminateFill
                     objectName: "indeterminateFill"
-                    visible: statusBanner.workProgress < 0
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: Math.round(parent.width * 0.28)
@@ -939,106 +875,13 @@ FocusScope {
                        ? Math.round(parent.width - (parent.width + width) * phase)
                        : Math.round((parent.width + width) * phase - width)
                     NumberAnimation on phase {
-                        running: progressTrack.visible && indeterminateFill.visible
+                        running: progressTrack.visible
                         from: 0
                         to: 1
                         duration: 1400
                         loops: Animation.Infinite
                         easing.type: Easing.InOutSine
                     }
-                }
-            }
-        }
-
-        // What waits its turn behind the work under way, each to let go
-        // of on its own before it starts. Up to three are listed; more
-        // than that fold into a line that opens the whole queue, which
-        // scrolls once it's taller than six rows, so a long queue never
-        // takes the pane.
-        ListView {
-            id: queueList
-            objectName: "queueList"
-            readonly property var queue: fileOps.queue || []
-            readonly property bool folds: queue.length > 3
-            property bool open: false
-            readonly property int rowHeight: Math.round(36 * theme.textScale)
-            onFoldsChanged: if (!folds) open = false
-            Layout.fillWidth: true
-            implicitHeight: Math.min(Math.min(count, 6) * rowHeight, Math.max(rowHeight, Math.round(pane.height * 0.35)))
-            visible: count > 0
-            clip: true
-            interactive: contentHeight > height
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: TiroirScrollBar { }
-            model: open || !folds ? queue : queue.slice(0, 2)
-            delegate: Rectangle {
-                id: queuedRow
-                required property string modelData
-                required property int index
-                objectName: "queuedRow"
-                width: queueList.width
-                height: queueList.rowHeight
-                color: Qt.alpha(theme.accent, 0.05)
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 12
-                    TiroirText {
-                        Layout.fillWidth: true
-                        text: qsTr("Next: %1").arg(queuedRow.modelData)
-                        color: theme.secondaryForeground
-                        elide: Text.ElideRight
-                    }
-                    IconButton {
-                        glyph: "close"
-                        glyphSize: 14
-                        implicitWidth: Math.round(28 * theme.textScale)
-                        implicitHeight: Math.round(28 * theme.textScale)
-                        text: qsTr("Take out of the queue")
-                        onClicked: fileOps.dequeue(queuedRow.index)
-                    }
-                }
-            }
-        }
-        Rectangle {
-            objectName: "queueFold"
-            Layout.fillWidth: true
-            implicitHeight: Math.max(queueList.rowHeight, Math.ceil(foldRow.implicitHeight) + 8)
-            visible: queueList.folds
-            color: foldMouse.containsMouse ? Qt.alpha(theme.accent, 0.10) : Qt.alpha(theme.accent, 0.05)
-            Accessible.role: Accessible.Button
-            Accessible.name: queueList.open ? qsTr("Show fewer") : qsTr("Show the whole queue")
-            Accessible.onPressAction: queueList.open = !queueList.open
-            MouseArea {
-                id: foldMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: queueList.open = !queueList.open
-            }
-            RowLayout {
-                id: foldRow
-                anchors.fill: parent
-                anchors.leftMargin: 24
-                anchors.rightMargin: 12
-                spacing: 8
-                Glyph {
-                    name: "forward"
-                    size: 14
-                    rotation: queueList.open ? -90 : 90
-                    color: theme.secondaryForeground
-                }
-                TiroirText {
-                    Layout.fillWidth: true
-                    text: queueList.open ? qsTr("Show fewer") : qsTr("and %Ln more", "", Math.max(0, queueList.queue.length - 2))
-                    color: theme.secondaryForeground
-                    elide: Text.ElideRight
-                }
-                PlainButton {
-                    focusPolicy: Qt.NoFocus
-                    implicitHeight: Math.max(Math.round(28 * theme.textScale), Math.ceil(implicitContentHeight) + 8)
-                    text: qsTr("Clear queue")
-                    onClicked: fileOps.clearQueue()
                 }
             }
         }

@@ -2,6 +2,7 @@
 #include "disks.h"
 #include "foldermodel.h"
 #include "notifications.h"
+#include "tasks.h"
 #include "previewer.h"
 
 #include <QClipboard>
@@ -76,6 +77,12 @@ FileOps::FileOps(QObject *parent) : QObject(parent) {
         connect(clipboard, &QClipboard::dataChanged, this, readCut);
     }
     s_everyone << this;
+    // What a task's end says went wrong stays with it in the task manager.
+    connect(this, &FileOps::failed, this, [this](const QString &message) {
+        if (m_errors)
+            *m_errors << message;
+    });
+    connect(this, &FileOps::queuedChanged, Tasks::instance(), &Tasks::refresh);
     m_hoverKeys.setInterval(100);
     connect(&m_hoverKeys, &QTimer::timeout, this, &FileOps::refreshDropHint);
 }
@@ -85,6 +92,7 @@ FileOps::~FileOps() {
     s_working -= int(m_sideWork.size());
     release();
     wakeQueues();
+    Tasks::instance()->refresh();
 }
 
 void FileOps::deleteWhenDone() {
@@ -937,8 +945,12 @@ int FileOps::link(const QStringList &paths, const QString &folder, bool relative
         else
             problems << QStringLiteral("%1: %2").arg(name, QString::fromLocal8Bit(strerror(errno)));
     }
-    if (!problems.isEmpty())
+    if (!problems.isEmpty()) {
         emit failed(problems.join('\n'));
+        // Links are made at once, but one that failed is a failed task as
+        // any other work is.
+        Tasks::instance()->addFailed(tr("Link %Ln items", "", paths.size()), paths, folder, problems);
+    }
     return made;
 }
 
@@ -1103,8 +1115,8 @@ bool FileOps::overlapsActiveWork(const QStringList &paths) {
             return true;
         if (ops->m_pending && anyOverlap(clean, ops->m_pending->activePaths))
             return true;
-        for (const auto &[id, sidePaths] : ops->m_sideWork)
-            if (anyOverlap(clean, sidePaths))
+        for (const Task &side : ops->m_sideWork)
+            if (anyOverlap(clean, side.from))
                 return true;
     }
     return false;
@@ -1127,6 +1139,7 @@ template <typename Work, typename Done>
 bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Work work, Done done, Lane lane,
                            QStringList activePaths) {
     // Asked about first, work can find another pane's under way by now.
+    Task task = std::exchange(m_next, {});
     if (!canStart(lane)) {
         emit failed(tr("Try again once the work under way is done."));
         return false;
@@ -1135,22 +1148,38 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
     m_activePaths = cleanPaths(activePaths);
     auto job = std::make_shared<Job>();
     m_job = job;
+    // Work that has no title of its own is named by what it first says.
+    task.id = Tasks::nextId();
+    task.job = job;
+    if (task.title.isEmpty())
+        task.title = label(*job).remove(QChar(0x2026));
+    if (task.from.isEmpty())
+        task.from = m_activePaths;
+    task.started.start();
+    m_task = std::move(task);
     setBusy(label(*job));
     setProgress(jobProgress(*job));
+    Tasks::instance()->refresh();
     auto *watcher = new QFutureWatcher<std::invoke_result_t<Work, Job &>>(this);
     // How far it's got, a few times a second.
     auto *timer = new QTimer(watcher);
     connect(timer, &QTimer::timeout, this, [this, job, label] {
         setBusy(label(*job));
         setProgress(jobProgress(*job));
+        if (m_task && !m_task->copying.isValid() && job->bytes > 0) {
+            m_task->copying.start();
+            m_task->copiedBefore = job->bytes;
+        }
+        Tasks::instance()->refresh();
     });
     timer->start(200);
     // Closing the last window doesn't quit Tiroir under the work: it runs on
     // until `done` has finished it, and whatever `done` starts holds on too.
     auto running = std::make_shared<QEventLoopLocker>();
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, timer, job, running, done = std::move(done)] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, timer, job, running, lane, done = std::move(done)] {
         timer->stop();
         watcher->deleteLater();
+        const Task ended = std::exchange(m_task, std::nullopt).value_or(Task{});
         m_job.reset();
         m_activePaths.clear();
         release();
@@ -1158,7 +1187,12 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
         setBusy({});
         emit jobFinished();
         renumber(*job);
+        QStringList errors;
+        m_errors = &errors;
         done(watcher->result(), *job);
+        m_errors = nullptr;
+        // A drive's work says how it ended itself (see burn).
+        taskEnded(ended, errors, job->cancelled, lane != Lane::Drive);
         wakeQueues();
     });
     watcher->setFuture(QtConcurrent::run([job, work = std::move(work)]() mutable { return work(*job); }));
@@ -1166,23 +1200,35 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
 }
 
 template <typename Work, typename Done>
-bool FileOps::runBeside(const QStringList &paths, Work work, Done done) {
+bool FileOps::runBeside(const QString &title, const QStringList &paths, Work work, Done done) {
     if (!canStart(Lane::Files) || m_pending || overlapsActiveWork(paths)) {
         emit failed(tr("Try again once the work under way is done."));
         return false;
     }
     ++s_working;
-    const int id = ++m_nextSideId;
-    m_sideWork << std::pair{id, cleanPaths(paths)};
     auto job = std::make_shared<Job>();
+    Task task;
+    task.id = Tasks::nextId();
+    task.title = QString(title).remove(QChar(0x2026));
+    task.from = cleanPaths(paths);
+    task.job = job;
+    task.started.start();
+    const int id = task.id;
+    m_sideWork << task;
+    Tasks::instance()->refresh();
     auto *watcher = new QFutureWatcher<std::invoke_result_t<Work, Job &>>(this);
     auto running = std::make_shared<QEventLoopLocker>();
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, id, job, running, done = std::move(done)] {
         watcher->deleteLater();
-        m_sideWork.removeIf([id](const auto &entry) { return entry.first == id; });
+        const auto at = std::find_if(m_sideWork.begin(), m_sideWork.end(), [id](const Task &side) { return side.id == id; });
+        const Task ended = at == m_sideWork.end() ? Task{} : m_sideWork.takeAt(at - m_sideWork.begin());
         --s_working;
         emit jobFinished();
+        QStringList errors;
+        m_errors = &errors;
         done(watcher->result(), *job);
+        m_errors = nullptr;
+        taskEnded(ended, errors, job->cancelled, true);
         wakeQueues();
     });
     watcher->setFuture(QtConcurrent::run([job, work = std::move(work)]() mutable { return work(*job); }));
@@ -1192,6 +1238,85 @@ bool FileOps::runBeside(const QStringList &paths, Work work, Done done) {
 void FileOps::cancel() {
     if (m_job)
         m_job->cancelled = true;
+}
+
+void FileOps::taskEnded(const Task &task, const QStringList &errors, bool cancelled, bool notify) {
+    const bool longOne = task.started.isValid() && task.started.elapsed() >= longTaskMs;
+    if (!errors.isEmpty())
+        Tasks::instance()->addFailed(task.title, task.from, task.to, errors);
+    Tasks::instance()->refresh();
+    // Notifications keeps quiet while Tiroir is the app in use, and a stop
+    // was asked for here.
+    if (!notify || !longOne || cancelled)
+        return;
+    Notifications::instance()->send(
+        {errors.isEmpty() ? tr("Done: %1").arg(task.title) : tr("Failed: %1").arg(task.title), errors.join('\n'),
+         !errors.isEmpty()},
+        this, [this] { emit activateRequested(); });
+}
+
+QVariantMap FileOps::described(const Task &task, const QString &doing) {
+    const Job &job = *task.job;
+    const qint64 total = job.totalBytes, copied = job.bytes;
+    const int items = job.total, done = job.done;
+    const QString detail = QString(doing).remove(QChar(0x2026));
+    QStringList status;
+    if (!detail.isEmpty() && detail != task.title)
+        status << detail;
+    // The speed since the first byte, once there is a second of it to go by.
+    if (total > 0 && task.copying.isValid() && task.copying.elapsed() >= 1000) {
+        const qint64 speed = (copied - task.copiedBefore) * 1000 / task.copying.elapsed();
+        if (speed > 0) {
+            const QLocale locale;
+            status << tr("%1/s").arg(locale.formattedDataSize(speed, 1, QLocale::DataSizeSIFormat));
+            const qint64 seconds = qMax<qint64>(0, total - copied) / speed;
+            status << tr("%1:%2 left").arg(locale.toString(seconds / 60), QStringLiteral("%1").arg(seconds % 60, 2, 10, QChar('0')));
+        }
+    }
+    if (items > 1)
+        status << tr("%Ln items left", "", qMax(0, items - done));
+    return {{"id", task.id},     {"title", task.title}, {"state", "running"}, {"status", status.join(" · ")},
+            {"progress", jobProgress(job)}, {"from", task.from},   {"to", task.to},      {"errors", QStringList()}};
+}
+
+QVariantList FileOps::runningTasks() {
+    QVariantList tasks;
+    for (const FileOps *ops : s_everyone)
+        if (ops->m_task)
+            tasks << described(*ops->m_task, ops->m_busy);
+    for (const FileOps *ops : s_everyone)
+        for (const Task &side : ops->m_sideWork)
+            tasks << described(side, {});
+    return tasks;
+}
+
+QVariantList FileOps::queuedTasks() {
+    QVariantList tasks;
+    for (const FileOps *ops : s_everyone)
+        for (const Queued &queued : ops->m_queue)
+            tasks << QVariantMap{{"id", queued.id},    {"title", queued.label}, {"state", "queued"},
+                                 {"status", tr("Waiting")}, {"progress", -1},        {"from", queued.paths},
+                                 {"to", queued.folder},     {"errors", QStringList()}};
+    return tasks;
+}
+
+void FileOps::cancelTask(int id) {
+    for (FileOps *ops : s_everyone) {
+        if (ops->m_task && ops->m_task->id == id) {
+            ops->cancel();
+            return;
+        }
+        for (const Task &side : std::as_const(ops->m_sideWork))
+            if (side.id == id) {
+                side.job->cancelled = true;
+                return;
+            }
+        for (int i = 0; i < ops->m_queue.size(); ++i)
+            if (ops->m_queue.at(i).id == id) {
+                ops->dequeue(i);
+                return;
+            }
+    }
 }
 
 // "Restoring 3 of 120 items…" once there are several, `one` before that.
@@ -1254,6 +1379,15 @@ void FileOps::wakeQueues() {
             QMetaObject::invokeMethod(ops, &FileOps::startQueued, Qt::QueuedConnection);
 }
 
+QString FileOps::transferTitle(const QStringList &paths, const QString &folder, bool moving) {
+    const QString into = QFileInfo(folder).fileName().isEmpty() ? folder : QFileInfo(folder).fileName();
+    const QString name = QFileInfo(paths.first()).fileName();
+    const int count = int(paths.size());
+    return count == 1 ? (moving ? tr("Move %1 to %2") : tr("Copy %1 to %2")).arg(name, into)
+           : moving   ? tr("Move %Ln items to %1", "", count).arg(into)
+                      : tr("Copy %Ln items to %1", "", count).arg(into);
+}
+
 // A copy or a move asked for while another is under way waits its turn,
 // as in other file managers, rather than being refused: four files for
 // four folders are dropped one after the other, not one each time the
@@ -1268,13 +1402,7 @@ bool FileOps::transferOrQueue(const QStringList &paths, const QString &folder, M
         return true;
     }
     const bool moving = mode == Move || (mode == Drop && sameDrive(paths.first(), folder));
-    const QString into = QFileInfo(folder).fileName().isEmpty() ? folder : QFileInfo(folder).fileName();
-    const QString name = QFileInfo(paths.first()).fileName();
-    const int count = int(paths.size());
-    const QString label = count == 1 ? (moving ? tr("Move %1 to %2") : tr("Copy %1 to %2")).arg(name, into)
-                          : moving   ? tr("Move %Ln items to %1", "", count).arg(into)
-                                     : tr("Copy %Ln items to %1", "", count).arg(into);
-    m_queue << Queued{paths, folder, mode, releaseClipboard, label, replace};
+    m_queue << Queued{paths, folder, mode, releaseClipboard, transferTitle(paths, folder, moving), replace, Tasks::nextId()};
     syncQueueLock();
     emit queuedChanged();
     return false;
@@ -1375,6 +1503,10 @@ void FileOps::startTransfer(const QStringList &paths, const QString &folder, Mod
     const bool moving = mode == Move || (mode == Drop && sameDrive(paths.first(), folder));
     const QString name = QFileInfo(paths.first()).fileName();
     const int count = paths.size();
+    if (!duplicating)
+        m_next.title = transferTitle(paths, folder, moving);
+    m_next.from = paths;
+    m_next.to = folder;
     inBackground(
         [=](const Job &job) {
             const auto bytes = [](qint64 n) { return QLocale().formattedDataSize(n, 1, QLocale::DataSizeSIFormat); };
@@ -1880,7 +2012,7 @@ void FileOps::trash(const QStringList &paths) {
             sayStopped(job);
     };
     if (!m_busy.isEmpty()) {
-        runBeside(paths, std::move(work), std::move(done));
+        runBeside(tr("Moving %Ln items to the trash…", "", count), paths, std::move(work), std::move(done));
         return;
     }
     if (!idle())
@@ -2198,7 +2330,7 @@ void FileOps::deleteForever(const QStringList &paths) {
             sayStopped(job);
     };
     if (!m_busy.isEmpty()) {
-        if (runBeside(paths, std::move(work), std::move(done)))
+        if (runBeside(tr("Deleting %Ln items…", "", count), paths, std::move(work), std::move(done)))
             forgetRedos();
         return;
     }
