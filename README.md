@@ -23,7 +23,7 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | Key | Does |
 | --- | --- |
 | j / k, gg / G, Ctrl+U / Ctrl+D | Move, top and bottom, half a page |
-| h / l, H / L | Parent folder / into a folder, back / forward |
+| h / l, H / L | Parent folder / into a folder, back / forward. In the list, h / l close and open a folder in place; in the grid, h j k l move in four directions. o or ⏎ goes into a folder in every view, Backspace goes up |
 | g then h, c, d | Home, ~/.config, ~/Downloads (a popup shows what can follow) |
 | ⏎ or o, O | Open, open with |
 | Tab | Preview |

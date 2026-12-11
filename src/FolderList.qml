@@ -79,6 +79,10 @@ FileListView {
         else
             backend.goUp()
     }
+    // yazi's leave and enter (h, l) are ← and → of the tree: a folder
+    // opens and closes in place, and o or ⏎ goes into it.
+    function leave() { shallower() }
+    function enter() { deeper() }
     Keys.onRightPressed: (event) => {
         if (!selecting.plain(event)) { event.accepted = false; return }
         LayoutMirroring.enabled ? shallower() : deeper()
@@ -118,7 +122,7 @@ FileListView {
         detailed: true
         tree: backend.folder.expandable
         current: selected
-        cursor: ListView.isCurrentItem && !selected
+        cursor: ListView.isCurrentItem
         onToggled: { list.forceActiveFocus(); backend.folder.setExpanded(index, !expanded) }
         onClicked: (modifiers) => { selecting.click(index, modifiers); list.forceActiveFocus() }
         onActivated: backend.open(path)

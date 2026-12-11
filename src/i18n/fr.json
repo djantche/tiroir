@@ -627,5 +627,8 @@
     "one": "Lier %Ln élément",
     "many": "Lier %Ln éléments",
     "other": "Lier %Ln éléments"
-  }
+  },
+  "In the grid: the tile left, below, above, right": "Dans la grille : la tuile à gauche, en dessous, au-dessus, à droite",
+  "In the list: close or open a folder in place": "Dans la liste : fermer ou ouvrir un dossier sur place",
+  "Go into the folder, in any view": "Entrer dans le dossier, dans toutes les vues"
 }

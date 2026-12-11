@@ -315,8 +315,17 @@ FocusScope {
         }
         switch (command.name) {
         case "arrow": arrow(args[0] || "0"); break
-        case "leave": backend.goUp(); break
-        case "enter": if (current.isDir) backend.open(current.path); break
+        // Each view says what h and l mean in it (see their leave and
+        // enter): the parent and the child in the columns, closing and
+        // opening a folder in place in the list's tree, the tile beside in
+        // the grid. o or Enter goes into a folder in any of them.
+        case "leave": if (view.item && view.item.leave) view.item.leave(keepsMarks()); else backend.goUp(); break
+        case "enter":
+            if (view.item && view.item.enter)
+                view.item.enter(keepsMarks())
+            else if (current.isDir)
+                backend.open(current.path)
+            break
         case "back": backend.back(); break
         case "forward": backend.forward(); break
         // To where the link under the cursor points, that item under the cursor.
@@ -425,28 +434,43 @@ FocusScope {
         default: notYet(command)
         }
     }
+    // How many tiles the grid has across, or 0 in the views made of rows.
+    readonly property int gridColumns: viewMode === "grid" && view.item && view.item.columns !== undefined
+                                       ? Math.max(1, view.item.columns) : 0
     // yazi's steps: "prev" and "next" wrap around, "top" and "bot", a number
-    // of rows, or a percentage of a screenful ("50%" is half of one).
+    // of rows, or a percentage of a screenful ("50%" is half of one). In the
+    // grid a row is a row of tiles: j and k go up and down, keeping to the
+    // column, and stop at the ends rather than wrapping.
     function arrow(step) {
         const v = view.item
         if (!v || v.rowCount === 0)
             return
         const count = v.rowCount
         const from = Math.max(0, v.currentIndex)
+        const across = Math.max(1, gridColumns)
         let to
         if (step === "top")
             to = 0
         else if (step === "bot")
             to = count - 1
-        else if (step === "prev" || step === "next")
+        else if ((step === "prev" || step === "next") && across === 1)
             to = ((from + (step === "next" ? 1 : -1)) % count + count) % count
+        else if (step === "prev" || step === "next")
+            to = from + (step === "next" ? across : -across)
         else if (step.endsWith("%"))
-            to = from + Math.trunc(parseInt(step) * v.pageRows / 100)
+            to = from + Math.trunc(parseInt(step) * Math.max(1, Math.round(v.pageRows / across)) / 100) * across
         else
-            to = from + (parseInt(step) || 0)
+            to = from + (parseInt(step) || 0) * across
+        // Down from a row above a shorter last one, the last tile; down from
+        // the last row, nowhere.
+        if (to > count - 1 && Math.floor(from / across) === Math.floor((count - 1) / across))
+            to = from
         to = Math.max(0, Math.min(count - 1, to))
-        v.moveCursor(to, marking || backend.folder.selectedCount > 1)
+        v.moveCursor(to, keepsMarks())
     }
+    // Whether moving the cursor leaves the selection alone: while marking,
+    // or with several items selected.
+    function keepsMarks() { return marking || backend.folder.selectedCount > 1 }
     // yazi's cursor moves without touching the selection, while Folio's
     // views select what the cursor lands on. Both meet here: with nothing
     // marked, the item the cursor selected is yazi's hovered one, which

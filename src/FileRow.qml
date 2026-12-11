@@ -25,9 +25,9 @@ Item {
     required property bool expanded
 
     property bool current: false
-    // The keyboard's cursor on an item that isn't selected (moved there with
-    // Ctrl+arrows, or taken out with Ctrl+Space): a thin frame shows where
-    // Ctrl+Space would act.
+    // Whether the keyboard's cursor is on this row (yazi's hovered one). It's
+    // framed, selected or not: among marked rows, which all share a fill, the
+    // frame and a deeper fill are what say where the cursor is.
     property bool cursor: false
     // Cut and not yet pasted: drawn in the colour of a disabled menu entry.
     readonly property bool cut: fileOps.cutCount > 0 && fileOps.isCut(path)
@@ -80,7 +80,8 @@ Item {
     // Pointer hover only shows during mouse navigation; the keyboard cursor
     // ring only shows during keyboard navigation.
     readonly property bool pointerHovered: hover.hovered && InputMode.pointer
-    readonly property bool showCursor: row.cursor && InputMode.keyboard
+    readonly property bool showCursor: row.cursor && (InputMode.keyboard
+                                       || (row.selected && backend.folder.selectedCount > 1))
     ItemDrop {
         id: folderDrop
         folder: row.isDir ? row.path : ""
@@ -93,9 +94,10 @@ Item {
         anchors.leftMargin: 4
         anchors.rightMargin: 4
         radius: Math.min(4, theme.radius)
-        border.width: row.dropLit ? 2 : row.showCursor ? 1 : 0
+        border.width: row.dropLit || row.showCursor ? 2 : 0
         border.color: theme.accent
-        color: row.current || row.dropLit ? Qt.alpha(theme.accent, 0.18)
+        color: row.showCursor && row.current ? Qt.alpha(theme.accent, 0.34)
+             : row.current || row.dropLit ? Qt.alpha(theme.accent, 0.18)
              : row.trail ? Qt.alpha(theme.foreground, 0.08)
              : row.pointerHovered ? Qt.alpha(theme.foreground, 0.05)
              : "transparent"

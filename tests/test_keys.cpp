@@ -294,11 +294,11 @@ keymap = [ { on = "x", run = "quit" } ]
         typeText(f.window, ".");
         QTRY_COMPARE(m->count(), 5);
 
-        // l goes into the folder under the cursor, h back out to it, H and L
+        // o goes into the folder under the cursor, h back out to it, H and L
         // through history.
         typeText(f.window, "G");
         QTRY_COMPARE(cursorName(), QString("sub"));
-        typeText(f.window, "l");
+        typeText(f.window, "o");
         QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
         typeText(f.window, "h");
         QTRY_COMPARE(f.backend->path(), dir.path());
@@ -357,7 +357,7 @@ keymap = [ { on = "x", run = "quit" } ]
         QTest::keyClick(f.window, Qt::Key_X, Qt::ControlModifier);
         typeText(f.window, "G");
         QTRY_COMPARE(cursorName(), QString("sub"));
-        typeText(f.window, "l");
+        typeText(f.window, "o");
         QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
         QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
         QTRY_VERIFY(QFile::exists(dir.filePath("sub/b.txt")));
@@ -424,6 +424,86 @@ keymap = [ { on = "x", run = "quit" } ]
         typeText(f.window, "w");
         QTRY_VERIFY(!f.window->property("tasksVisible").toBool());
         QTRY_VERIFY(f.pane->property("keys").toBool());
+    }
+
+    void listOpensFoldersInPlace()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("sub/inner"));
+        write(dir.filePath("sub/z.txt"), "z");
+        write(dir.filePath("top.txt"), "t");
+        QVERIFY(QDir(dir.path()).mkpath("root"));
+
+        TiroirWindowFixture f(dir.path(), dir.filePath("root"), QStringLiteral("list"), QSize(1100, 640), 0);
+        QVERIFY(f.ready);
+        f.backend->navigate(dir.path());
+        QTRY_COMPARE(f.backend->folder()->count(), 3);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+
+        // l opens the folder in place, then steps into it; h steps back
+        // out, closes it, then goes up a folder.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("root"));
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "l");
+        QTRY_COMPARE(m->count(), 5);
+        QCOMPARE(f.backend->path(), dir.path());
+        typeText(f.window, "l");
+        QTRY_COMPARE(cursorName(), QString("inner"));
+        typeText(f.window, "h");
+        QTRY_COMPARE(cursorName(), QString("sub"));
+        typeText(f.window, "h");
+        QTRY_COMPARE(m->count(), 3);
+        // o goes into it.
+        typeText(f.window, "o");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("sub"));
+        typeText(f.window, "h");
+        QTRY_COMPARE(f.backend->path(), dir.path());
+    }
+
+    void gridMovesInFourDirections()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 12; ++i)
+            QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("d%1").arg(i, 2, 10, QChar('0'))));
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("grid"), QSize(1100, 640), 12);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        const int across = f.pane->property("gridColumns").toInt();
+        QVERIFY2(across > 1 && across < 12, qPrintable(QString::number(across)));
+        const auto cursor = [&] { return f.pane->property("currentIndex").toInt(); };
+
+        // l and h go beside, j and k a row down and up.
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursor(), 0);
+        typeText(f.window, "l");
+        QTRY_COMPARE(cursor(), 1);
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursor(), 1 + across);
+        typeText(f.window, "k");
+        QTRY_COMPARE(cursor(), 1);
+        typeText(f.window, "h");
+        QTRY_COMPARE(cursor(), 0);
+        // k on the top row and h on the first tile stay; so does j on the last row.
+        typeText(f.window, "kh");
+        QTRY_COMPARE(cursor(), 0);
+        QCOMPARE(f.backend->path(), dir.path());
+        typeText(f.window, "G");
+        QTRY_COMPARE(cursor(), 11);
+        typeText(f.window, "j");
+        QTRY_COMPARE(cursor(), 11);
+
+        // o opens the folder, Backspace comes back.
+        typeText(f.window, "o");
+        QTRY_COMPARE(f.backend->path(), dir.filePath("d11"));
+        QTest::keyClick(f.window, Qt::Key_Backspace);
+        QTRY_COMPARE(f.backend->path(), dir.path());
     }
 
     void dialogsAreAnsweredFromTheKeyboard()

@@ -12,6 +12,20 @@ GridView {
     signal cursorLetGo()
     function letGo() { selecting.letGo(); cursorLetGo() }
     function focusView() { forceActiveFocus() }
+    // yazi's leave and enter (h, l) go to the tile on the left and the right,
+    // as ← and → do: a grid has a left and a right, where the views made of
+    // rows have a parent and a child. Past a row's end they go on to the
+    // next row; mirrored, the next tile is on the left.
+    // `keep` leaves the selection as it is, as moveCursor's does.
+    function leave(keep) { sideways(-1, keep) }
+    function enter(keep) { sideways(1, keep) }
+    function sideways(by, keep) {
+        if (count === 0)
+            return
+        const step = effectiveLayoutDirection === Qt.RightToLeft ? -by : by
+        const to = Math.max(0, Math.min(count - 1, Math.max(0, currentIndex) + step))
+        moveCursor(to, keep === true)
+    }
     // The preview's ↑ and ↓: the tile above or below, as the arrow keys move here.
     function stepRow(direction) { direction < 0 ? moveCurrentIndexUp() : moveCurrentIndexDown() }
     // Where the keyboard's menu (Alt+Return) opens: beside the cursor's item.
@@ -103,7 +117,7 @@ GridView {
         height: grid.cellHeight
         zoom: grid.tileZoom
         current: selected
-        cursor: GridView.isCurrentItem && !selected
+        cursor: GridView.isCurrentItem
         onClicked: (modifiers) => { selecting.click(index, modifiers); grid.forceActiveFocus() }
         onActivated: backend.open(path)
     }
