@@ -72,6 +72,11 @@ Rectangle {
             [qsTr("Show only what matches, as you type"), [["f"]]],
             [qsTr("Search this folder and below"), [["s"]]],
             [qsTr("Search by extension, alone or after a name"), [["s", "~ext:jpg,png"]]],
+            [qsTr("Search inside the files below"), [["S"]]],
+            [qsTr("End a search"), [["Ctrl", "S"]]],
+            [qsTr("Find a name here, down / up"), [["/"], ["?"]]],
+            [qsTr("The next / previous name found"), [["n"], ["N"]]],
+            [qsTr("Jump below / to a folder you've been to"), [["z"], ["Z"]]],
             [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]],
             [qsTr("To the sidebar / back to the files"), mirrored ? [["Ctrl", "L"], ["Ctrl", "H"]] : [["Ctrl", "H"], ["Ctrl", "L"]]]
         ]},

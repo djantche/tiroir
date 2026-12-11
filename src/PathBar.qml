@@ -38,7 +38,10 @@ Rectangle {
     // Whether the field narrows this folder to what's typed, rather than
     // searching every folder below it.
     property bool narrowing: false
-    function search() {
+    // `inside`: yazi's S, looking inside the files with ripgrep rather than
+    // at their names.
+    function search(inside) {
+        backend.folder.searchContents = inside === true
         // What narrowed this folder becomes the search, looking deeper.
         const narrowed = backend.folder.narrow
         narrowing = false
@@ -180,7 +183,9 @@ Rectangle {
                 visible: width >= 40
                 elide: Text.ElideRight
                 // Narrowing, like a plugin's view, looks no deeper than here.
-                text: bar.narrowing || backend.path.startsWith("plugin:") ? qsTr("Search %1").arg(here) : qsTr("Search %1 and below").arg(here)
+                text: bar.narrowing || backend.path.startsWith("plugin:") ? qsTr("Search %1").arg(here)
+                      : backend.folder.searchContents ? qsTr("Inside files in %1 and below").arg(here)
+                      : qsTr("Search %1 and below").arg(here)
                 color: theme.secondaryForeground
                 size: 12
             }

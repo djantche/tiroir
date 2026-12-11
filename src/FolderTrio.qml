@@ -208,6 +208,8 @@ FocusScope {
                 linemode: trio.detailsPane ? trio.detailsPane.linemode : YaziConfig.linemode
                 current: selected
                 cursor: ListView.isCurrentItem
+                finding: backend.folder.finding
+                foundLine: backend.folder.searchContents ? backend.folder.get(index).found || "" : ""
                 onClicked: (modifiers) => { selecting.click(index, modifiers); here.forceActiveFocus() }
                 onActivated: backend.open(path)
             }

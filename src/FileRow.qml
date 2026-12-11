@@ -43,6 +43,16 @@ Item {
     // where a picture for every file of the folder above would be work for
     // nothing.
     property bool pictures: true
+    // What yazi's find looks for: the part of the name that holds it is
+    // marked. Set on the folder's own rows only.
+    property string finding: ""
+    readonly property int foundAt: {
+        if (!finding)
+            return -1
+        return finding !== finding.toLowerCase() ? name.indexOf(finding) : name.toLowerCase().indexOf(finding.toLowerCase())
+    }
+    // A search inside files: the line it found, after the name.
+    property string foundLine: ""
     // Read only for the modes that need more than the folder's listing.
     readonly property var stat: linemode === "permissions" || linemode === "owner" || linemode === "btime"
                                 ? backend.statOf(path) : ({})
@@ -203,7 +213,16 @@ Item {
             Layout.fillWidth: true
             Layout.minimumWidth: 120
             horizontalAlignment: Text.AlignLeft
-            text: row.name
+            // Plain text, unless find has a part of it to mark: then the
+            // name, escaped, with that part bold and underlined (styled text
+            // has no background color, and rich text doesn't elide).
+            function escaped(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;") }
+            textFormat: row.foundAt >= 0 ? Text.StyledText : Text.PlainText
+            text: row.foundAt < 0 ? row.name
+                  : escaped(row.name.slice(0, row.foundAt))
+                    + "<b><u><font color=\"" + (row.current ? theme.brightForeground : theme.accent) + "\">"
+                    + escaped(row.name.slice(row.foundAt, row.foundAt + row.finding.length)) + "</font></u></b>"
+                    + escaped(row.name.slice(row.foundAt + row.finding.length))
             color: row.cut ? theme.secondaryForeground : row.current ? theme.accent : theme.foreground
             elide: Text.ElideMiddle
         }
@@ -227,6 +246,17 @@ Item {
             Layout.leftMargin: 12
             horizontalAlignment: Text.AlignLeft
             text: Format.when(row.modified, translator.dateLocale)
+            color: theme.secondaryForeground
+            size: 12
+            elide: Text.ElideRight
+        }
+        TiroirText {
+            objectName: "foundLine"
+            visible: row.foundLine.length > 0
+            Layout.maximumWidth: Math.round(row.width * 0.45)
+            Layout.leftMargin: 12
+            horizontalAlignment: Text.AlignLeft
+            text: row.foundLine
             color: theme.secondaryForeground
             size: 12
             elide: Text.ElideRight

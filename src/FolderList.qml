@@ -123,6 +123,8 @@ FileListView {
         tree: backend.folder.expandable
         current: selected
         cursor: ListView.isCurrentItem
+        finding: backend.folder.finding
+        foundLine: backend.folder.searchContents ? backend.folder.get(index).found || "" : ""
         onToggled: { list.forceActiveFocus(); backend.folder.setExpanded(index, !expanded) }
         onClicked: (modifiers) => { selecting.click(index, modifiers); list.forceActiveFocus() }
         onActivated: backend.open(path)

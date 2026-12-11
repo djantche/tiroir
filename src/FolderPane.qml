@@ -87,7 +87,8 @@ FocusScope {
     readonly property bool editingPath: pathBar.editing
     // Whether a modal dialog or the shortcuts overlay covers the pane.
     readonly property bool modalOpen: asking || (!!host && (!!host.helpVisible || !!host.tasksVisible || !!host.chooserAsking))
-    readonly property bool typing: modalOpen || pathBar.editing || pathBar.searchFocused || (!!host && !!host.chooserTyping)
+    readonly property bool typing: modalOpen || pathBar.editing || pathBar.searchFocused || findBar.typing
+                                   || (!!host && !!host.chooserTyping)
     // Whether one of the pane's dialogs is up, waiting on an answer.
     readonly property bool asking: (!!dialogLoader.item && dialogLoader.item.visible)
                                 || !!fileOps.clash.name
@@ -368,7 +369,21 @@ FocusScope {
             else
                 notYet(command)
             break
-        case "escape": escapeKey(); break
+        // yazi's escape, all of it or one of its steps (--search for C-s).
+        case "escape":
+            if (opts.search)
+                pathBar.endSearch()
+            else if (opts.find)
+                endFind()
+            else if (opts.visual)
+                escapeVisual()
+            else if (opts.select)
+                escapeSelect()
+            else
+                escapeKey()
+            break
+        case "find": findBar.open(opts.previous === true); findOrigin = currentIndex; break
+        case "find_arrow": findArrow(opts.previous === true); break
         case "toggle": toggleMark(); break
         case "toggle_all":
             if (opts.state === "on")
@@ -418,9 +433,15 @@ FocusScope {
         case "filter": pathBar.narrowBy(""); break
         case "plugin":
             // Folio's search, by name in this folder and every one below it,
-            // is what yazi's fd plugin does.
-            if (args[0] === "fd" && backend.path !== "recent:")
-                pathBar.search()
+            // is what yazi's fd plugin does; rg looks inside the files.
+            if ((args[0] === "fd" || args[0] === "rg") && backend.path !== "recent:")
+                pathBar.search(args[0] === "rg")
+            else if (args[0] === "zoxide")
+                openDialog("JumpPicker.qml", d => d.open("folders", backend.path))
+            else if (args[0] === "fzf" && backend.path.startsWith("/"))
+                openDialog("JumpPicker.qml", d => d.open("files", backend.path))
+            else if (args[0] === "trash")
+                backend.navigate((places.views.find(v => v.icon === "trash") || {}).path || "")
             else
                 notYet(command)
             break
@@ -481,7 +502,14 @@ FocusScope {
     property bool marking: false
     Connections {
         target: backend
-        function onPathChanged() { pane.marking = false; pane.escapeVisual() }
+        function onPathChanged() {
+            pane.marking = false
+            pane.escapeVisual()
+            pane.endFind()
+            // zoxide learns where the user goes, as yazi's zoxide plugin
+            // has it, for Z to offer.
+            Jumper.learn(backend.path)
+        }
     }
     function toggleMark() {
         const v = view.item
@@ -499,6 +527,8 @@ FocusScope {
     function escapeKey() {
         if (visual)
             escapeVisual()
+        else if (backend.folder.finding.length > 0)
+            endFind()
         else if (backend.message.length > 0)
             backend.dismissMessage()
         else if (pathBar.searching)
@@ -507,6 +537,58 @@ FocusScope {
             escapeSelect()
         else if (chooser)
             chooser.cancel()
+    }
+    // yazi's find (/, ?) and find_arrow (n, N): the names that hold what's
+    // typed, ignoring case unless it has a capital. The cursor goes to the
+    // next one from where it is, round the end, and the rows mark what
+    // matched until Escape or another folder.
+    property int findOrigin: -1
+    readonly property int findCount: {
+        const q = backend.folder.finding
+        if (!q)
+            return 0
+        backend.folder.count
+        let n = 0
+        for (let i = 0; i < backend.folder.count; ++i)
+            if (findMatches(backend.folder.get(i).name, q))
+                ++n
+        return n
+    }
+    function findMatches(name, q) {
+        return q !== q.toLowerCase() ? name.includes(q) : name.toLowerCase().includes(q.toLowerCase())
+    }
+    // The row of the next match from `from` (itself included when `here`),
+    // going up when `backward`, or -1.
+    function findFrom(q, from, backward, here) {
+        const count = backend.folder.count
+        if (!q || count === 0)
+            return -1
+        const start = Math.max(0, from)
+        for (let step = here ? 0 : 1; step <= count; ++step) {
+            const row = ((start + (backward ? -step : step)) % count + count) % count
+            if (findMatches(backend.folder.get(row).name, q))
+                return row
+        }
+        return -1
+    }
+    function findTo(row) {
+        if (row >= 0 && view.item)
+            view.item.moveCursor(row, keepsMarks())
+    }
+    function findArrow(previous) {
+        const q = backend.folder.finding
+        if (!q) {
+            backend.showNotice(qsTr("Nothing to find again: / looks for a name."))
+            return
+        }
+        const row = findFrom(q, currentIndex, previous, false)
+        if (row < 0)
+            backend.showNotice(qsTr("No name here holds %1").arg(q))
+        findTo(row)
+    }
+    function endFind() {
+        backend.folder.finding = ""
+        findOrigin = -1
     }
     function escapeSelect() {
         backend.folder.selectOnly(view.item ? view.item.currentIndex : -1)
@@ -1086,8 +1168,24 @@ FocusScope {
             }
         }
         // yazi's status line, under the files.
+        FindBar {
+            id: findBar
+            Layout.fillWidth: true
+            pane: pane
+            onEdited: (text) => {
+                backend.folder.finding = text
+                pane.findTo(pane.findFrom(text, pane.findOrigin, backward, true))
+            }
+            onAccepted: (text) => { if (!text) pane.endFind() }
+            onCancelled: {
+                const origin = pane.findOrigin
+                pane.endFind()
+                pane.findTo(origin)
+            }
+        }
         StatusLine {
             Layout.fillWidth: true
+            visible: !findBar.visible
             pane: pane
         }
     }

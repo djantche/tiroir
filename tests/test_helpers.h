@@ -36,6 +36,7 @@
 #include "helddrag.h"
 #include "inputmode.h"
 #include "keyengine.h"
+#include "jumper.h"
 #include "tasks.h"
 #include "yaziconfig.h"
 #include "kineticscroll.h"
@@ -312,6 +313,15 @@ inline void closeAndFlush(QQuickWindow *window)
     QTRY_VERIFY(!guard);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
+
+// Each folder a window goes to is told to zoxide, which must learn it in a
+// folder of the tests' own rather than in the user's database. Set once per
+// test program, before anything starts zoxide.
+inline const bool zoxideKeptAside = [] {
+    static QTemporaryDir data;
+    qputenv("_ZO_DATA_DIR", QFile::encodeName(data.path()));
+    return true;
+}();
 
 inline QQuickItem *findVisibleItem(QQuickItem *root, const std::function<bool(QQuickItem *)> &match)
 {
@@ -692,6 +702,7 @@ protected slots:
         KeyMap::registerQml();
         YaziConfig::registerQml();
         Tasks::registerQml();
+        Jumper::registerQml();
         // Capture host state once and isolate XDG_CONFIG_HOME before any test
         // can construct Theme, Translator, or QSettings.
         initialXdgConfigHome = qgetenv("XDG_CONFIG_HOME");

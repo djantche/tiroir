@@ -2895,6 +2895,8 @@ private slots:
         write(tmp, "[font]\nbase-size = 24\n");
         QCOMPARE(::rename(QFile::encodeName(tmp).constData(), QFile::encodeName(shellPath).constData()), 0);
         QTRY_COMPARE_WITH_TIMEOUT(theme.textScale(), 2.0, 2000);
+        // The window opens at one size, to float, and can shrink once it's placed.
+        QTRY_VERIFY(previewWin->property("placed").toBool());
         previewWin->resize(previewWin->minimumWidth(), previewWin->minimumHeight());
         QTRY_COMPARE(headerBar->width(), qreal(previewWin->minimumWidth()));
         QCoreApplication::processEvents();

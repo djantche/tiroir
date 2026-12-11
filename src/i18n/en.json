@@ -19,10 +19,13 @@
   "%1 doesn't exist.": "%1 doesn't exist.",
   "%1 free": "%1 free",
   "%1 has no record of where it came from.": "%1 has no record of where it came from.",
+  "%1 is already there": "%1 is already there",
   "%1 is already under Home.": "%1 is already under Home.",
   "%1 is ejected and safe to remove.": "%1 is ejected and safe to remove.",
   "%1 is no longer there.": "%1 is no longer there.",
   "%1 isn't a folder.": "%1 isn't a folder.",
+  "%1 isn't a link": "%1 isn't a link",
+  "%1 isn't in Tiroir yet": "%1 isn't in Tiroir yet",
   "%1 keeps at most %2 characters of a drive's name.": "%1 keeps at most %2 characters of a drive's name.",
   "%1 of %2": "%1 of %2",
   "%1 printed too much.": "%1 printed too much.",
@@ -30,20 +33,51 @@
   "%1 will be deleted permanently. This can't be undone.": "%1 will be deleted permanently. This can't be undone.",
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
+  "%1/s": "%1/s",
   "%1: %2": "%1: %2",
-  "%1 isn't in Tiroir yet": "%1 isn't in Tiroir yet",
+  "%1:%2 left": "%1:%2 left",
+  "%Ln copied": {
+    "one": "%Ln copied",
+    "other": "%Ln copied"
+  },
+  "%Ln cut": {
+    "one": "%Ln cut",
+    "other": "%Ln cut"
+  },
+  "%Ln failed": {
+    "one": "%Ln failed",
+    "other": "%Ln failed"
+  },
   "%Ln items": {
     "one": "%Ln item",
     "other": "%Ln items"
+  },
+  "%Ln items left": {
+    "one": "%Ln item left",
+    "other": "%Ln items left"
   },
   "%Ln items will be deleted permanently. This can't be undone.": {
     "one": "%Ln item will be deleted permanently. This can't be undone.",
     "other": "%Ln items will be deleted permanently. This can't be undone."
   },
+  "%Ln matches": {
+    "one": "%Ln match",
+    "other": "%Ln matches"
+  },
+  "%Ln selected": {
+    "one": "%Ln selected",
+    "other": "%Ln selected"
+  },
+  "%Ln tasks": {
+    "one": "%Ln task",
+    "other": "%Ln tasks"
+  },
   "A folder here is already called %1.": "A folder here is already called %1.",
   "A folder, or a server's address like sftp://host/": "A folder, or a server's address like sftp://host/",
   "A name can't contain \"/\".": "A name can't contain \"/\".",
+  "A name, ending with / for a folder": "A name, ending with / for a folder",
   "A screenful up or down": "A screenful up or down",
+  "A setting can't be read: %1": "A setting can't be read: %1",
   "Add or remove one": "Add or remove one",
   "Add the exported folder, as in nfs://%1/export.": "Add the exported folder, as in nfs://%1/export.",
   "Archive": "Archive",
@@ -121,6 +155,7 @@
   "Couldn't copy %1.": "Couldn't copy %1.",
   "Couldn't copy the link %1.": "Couldn't copy the link %1.",
   "Couldn't create %1.": "Couldn't create %1.",
+  "Couldn't create a file here.": "Couldn't create a file here.",
   "Couldn't create a folder here.": "Couldn't create a folder here.",
   "Couldn't delete %Ln items.": {
     "one": "Couldn't delete %Ln item.",
@@ -155,6 +190,7 @@
   "Couldn't save the pin to %1.": "Couldn't save the pin to %1.",
   "Couldn't start a terminal: xdg-terminal-exec isn't installed.": "Couldn't start a terminal: xdg-terminal-exec isn't installed.",
   "Couldn't unmount %1: %2": "Couldn't unmount %1: %2",
+  "Create": "Create",
   "Created": "Created",
   "Cut": "Cut",
   "Delete": "Delete",
@@ -170,6 +206,7 @@
     "one": "Deleting %Ln item…",
     "other": "Deleting %Ln items…"
   },
+  "Details": "Details",
   "Devices": "Devices",
   "Dimensions": "Dimensions",
   "Dismiss": "Dismiss",
@@ -178,6 +215,7 @@
     "other": "Do this for the other %Ln clashes"
   },
   "Domain or workgroup": "Domain or workgroup",
+  "Done: %1": "Done: %1",
   "Drives can't be changed without udisks2.": "Drives can't be changed without udisks2.",
   "Drop to pin": "Drop to pin",
   "Duplicate": "Duplicate",
@@ -197,6 +235,7 @@
     "other": "Emptying the trash: %L1 of %Ln items…"
   },
   "Emptying the trash…": "Emptying the trash…",
+  "End a search": "End a search",
   "Escape closes": "Escape closes",
   "Everything else": "Everything else",
   "Everything on this drive will be erased. This can't be undone.": "Everything on this drive will be erased. This can't be undone.",
@@ -216,8 +255,11 @@
   },
   "Extracting needs bsdtar, from the libarchive package.": "Extracting needs bsdtar, from the libarchive package.",
   "FAT32 can't have %1 in a drive's name.": "FAT32 can't have %1 in a drive's name.",
+  "Failed: %1": "Failed: %1",
   "Files": "Files",
+  "Files can't be made here.": "Files can't be made here.",
   "Files can't be pasted here.": "Files can't be pasted here.",
+  "Find a name here, down / up": "Find a name here, down / up",
   "First or last item": "First or last item",
   "Fit to the window": "Fit to the window",
   "Folder": "Folder",
@@ -229,7 +271,6 @@
   "Folders can't be made here.": "Folders can't be made here.",
   "Folders first": "Folders first",
   "Folders mixed in": "Folders mixed in",
-  "Tiroir can't make that kind of drive.": "Tiroir can't make that kind of drive.",
   "For Linux only, keeping Linux's permissions.": "For Linux only, keeping Linux's permissions.",
   "Format": "Format",
   "Format Drive": "Format Drive",
@@ -241,16 +282,33 @@
   "Free space": "Free space",
   "GVfs gave no local folder for the mount": "GVfs gave no local folder for the mount",
   "Go home": "Go home",
+  "Go into the folder, in any view": "Go into the folder, in any view",
   "Go to the parent folder": "Go to the parent folder",
   "Hide": "Hide",
   "Hide Hidden Files": "Hide Hidden Files",
   "Home": "Home",
+  "In the grid: the tile left, below, above, right": "In the grid: the tile left, below, above, right",
+  "In the list: close or open a folder in place": "In the list: close or open a folder in place",
+  "Inside files in %1 and below": "Inside files in %1 and below",
   "Into a folder / back out": "Into a folder / back out",
+  "Jump below / to a folder you've been to": "Jump below / to a folder you've been to",
+  "Jump to a file or folder below": "Jump to a file or folder below",
+  "Jump to a folder you've been to": "Jump to a folder you've been to",
+  "Jumping to a file needs fd: install the fd package.": "Jumping to a file needs fd: install the fd package.",
+  "Jumping to a folder needs zoxide: install the zoxide package.": "Jumping to a folder needs zoxide: install the zoxide package.",
   "Keep Both": "Keep Both",
   "Keyboard shortcuts": "Keyboard shortcuts",
   "Kind": "Kind",
   "Leave the password out of the address; enter it when asked to sign in.": "Leave the password out of the address; enter it when asked to sign in.",
+  "Letters of the folder": "Letters of the folder",
+  "Letters of the name or the path": "Letters of the name or the path",
+  "Link %Ln items": {
+    "one": "Link %Ln item",
+    "other": "Link %Ln items"
+  },
   "Link loop": "Link loop",
+  "Links can't be made here.": "Links can't be made here.",
+  "Listing…": "Listing…",
   "Make Executable": "Make Executable",
   "Make Not Executable": "Make Not Executable",
   "Making a preview…": "Making a preview…",
@@ -306,8 +364,12 @@
   "No app is set up to open %1.": "No app is set up to open %1.",
   "No applications found.": "No applications found.",
   "No matches": "No matches",
+  "No name here holds %1": "No name here holds %1",
   "No preview for this type. Press ⏎ to open it.": "No preview for this type. Press ⏎ to open it.",
+  "Nothing is running": "Nothing is running",
+  "Nothing is yanked to link to.": "Nothing is yanked to link to.",
   "Nothing matches “%1”": "Nothing matches “%1”",
+  "Nothing to find again: / looks for a name.": "Nothing to find again: / looks for a name.",
   "Oldest": "Oldest",
   "Oldest first": "Oldest first",
   "Only folders can be pinned.": "Only folders can be pinned.",
@@ -403,12 +465,15 @@
     "other": "Restoring %Ln items…"
   },
   "Save": "Save",
-  "Scroll": "Scroll",
+  "Scroll a page": "Scroll a page",
+  "Scroll, or the file above / below": "Scroll, or the file above / below",
   "Search %1": "Search %1",
   "Search %1 and below": "Search %1 and below",
   "Search applications": "Search applications",
   "Search by extension, alone or after a name": "Search by extension, alone or after a name",
+  "Search inside the files below": "Search inside the files below",
   "Search this folder and below": "Search this folder and below",
+  "Searching inside files needs ripgrep: install the ripgrep package.": "Searching inside files needs ripgrep: install the ripgrep package.",
   "Searching…": "Searching…",
   "Select All": "Select All",
   "Select a range": "Select a range",
@@ -421,6 +486,7 @@
   "Show as columns": "Show as columns",
   "Show as grid": "Show as grid",
   "Show as list": "Show as list",
+  "Show as yazi's three columns": "Show as yazi's three columns",
   "Show hidden files": "Show hidden files",
   "Show in Home": "Show in Home",
   "Show only what matches, as you type": "Show only what matches, as you type",
@@ -429,9 +495,13 @@
   "Sign in": "Sign in",
   "Size": "Size",
   "Skip": "Skip",
+  "Smallest first": "Smallest first",
   "Something is still using it.": "Something is still using it.",
+  "Sorted by extension": "Sorted by extension",
+  "Sorted by extension, Z to A": "Sorted by extension, Z to A",
   "Sorted by kind": "Sorted by kind",
   "Sorted by name": "Sorted by name",
+  "Sorted by name, Z to A": "Sorted by name, Z to A",
   "Stopped after %L1 of %Ln items.": {
     "one": "Stopped after %L1 of %Ln item.",
     "other": "Stopped after %L1 of %Ln items."
@@ -446,11 +516,14 @@
   "Stopped extracting; only part was extracted.": "Stopped extracting; only part was extracted.",
   "Stopped partway: part of %1 is restored, to %2.": "Stopped partway: part of %1 is restored, to %2.",
   "Target": "Target",
+  "Task manager": "Task manager",
+  "Tasks": "Tasks",
   "That drive is gone.": "That drive is gone.",
   "The drive couldn't be opened.": "The drive couldn't be opened.",
   "The drive is gone.": "The drive is gone.",
   "The drive stopped taking data (%1).": "The drive stopped taking data (%1).",
   "The drive was changed or removed.": "The drive was changed or removed.",
+  "The next / previous name found": "The next / previous name found",
   "The preview closed unexpectedly on %1.": "The preview closed unexpectedly on %1.",
   "There's nothing in %1 to extract.": "There's nothing in %1 to extract.",
   "There's nothing to redo.": "There's nothing to redo.",
@@ -459,6 +532,9 @@
   "This computer can't make %1 drives.": "This computer can't make %1 drives.",
   "This folder is empty": "This folder is empty",
   "This folder no longer exists.": "This folder no longer exists.",
+  "Tiroir can't make that kind of drive.": "Tiroir can't make that kind of drive.",
+  "To %1": "To %1",
+  "To the sidebar / back to the files": "To the sidebar / back to the files",
   "Trash": "Trash",
   "Try again once the work under way is done.": "Try again once the work under way is done.",
   "Type a path or a server's address": "Type a path or a server's address",
@@ -491,6 +567,7 @@
   "Undo Duplicate": "Undo Duplicate",
   "Undo Extract": "Undo Extract",
   "Undo Move": "Undo Move",
+  "Undo New File": "Undo New File",
   "Undo New Folder": "Undo New Folder",
   "Undo Rename": "Undo Rename",
   "Undoing %L1 of %Ln items…": {
@@ -507,6 +584,7 @@
   "User": "User",
   "View": "View",
   "Views": "Views",
+  "Waiting": "Waiting",
   "Window": "Window",
   "Works almost anywhere, old cameras and car stereos too, but no file can be over 4 GB.": "Works almost anywhere, old cameras and car stereos too, but no file can be over 4 GB.",
   "Works with Mac, Windows and Linux, and holds big files.": "Works with Mac, Windows and Linux, and holds big files.",
@@ -526,63 +604,6 @@
   "unknown error": "unknown error",
   "unsupported security scheme": "unsupported security scheme",
   "yazi's keys": "yazi's keys",
-  "“%1” already exists in %2.": "“%1” already exists in %2.",
-  "Sorted by name, Z to A": "Sorted by name, Z to A",
-  "Smallest first": "Smallest first",
-  "Sorted by extension": "Sorted by extension",
-  "Sorted by extension, Z to A": "Sorted by extension, Z to A",
-  "%1 isn't a link": "%1 isn't a link",
-  "Show as yazi's three columns": "Show as yazi's three columns",
   "yazi's three columns": "yazi's three columns",
-  "%Ln selected": {
-    "one": "%Ln selected",
-    "other": "%Ln selected"
-  },
-  "%Ln cut": {
-    "one": "%Ln cut",
-    "other": "%Ln cut"
-  },
-  "%Ln copied": {
-    "one": "%Ln copied",
-    "other": "%Ln copied"
-  },
-  "A setting can't be read: %1": "A setting can't be read: %1",
-  "Links can't be made here.": "Links can't be made here.",
-  "%1 is already there": "%1 is already there",
-  "Files can't be made here.": "Files can't be made here.",
-  "Couldn't create a file here.": "Couldn't create a file here.",
-  "Undo New File": "Undo New File",
-  "Nothing is yanked to link to.": "Nothing is yanked to link to.",
-  "Create": "Create",
-  "A name, ending with / for a folder": "A name, ending with / for a folder",
-  "Task manager": "Task manager",
-  "Tasks": "Tasks",
-  "Nothing is running": "Nothing is running",
-  "Details": "Details",
-  "To %1": "To %1",
-  "Waiting": "Waiting",
-  "%1/s": "%1/s",
-  "%1:%2 left": "%1:%2 left",
-  "Done: %1": "Done: %1",
-  "Failed: %1": "Failed: %1",
-  "%Ln items left": {
-    "one": "%Ln item left",
-    "other": "%Ln items left"
-  },
-  "%Ln tasks": {
-    "one": "%Ln task",
-    "other": "%Ln tasks"
-  },
-  "%Ln failed": {
-    "one": "%Ln failed",
-    "other": "%Ln failed"
-  },
-  "Link %Ln items": {
-    "one": "Link %Ln item",
-    "other": "Link %Ln items"
-  },
-  "In the grid: the tile left, below, above, right": "In the grid: the tile left, below, above, right",
-  "In the list: close or open a folder in place": "In the list: close or open a folder in place",
-  "Go into the folder, in any view": "Go into the folder, in any view",
-  "To the sidebar / back to the files": "To the sidebar / back to the files"
+  "“%1” already exists in %2.": "“%1” already exists in %2."
 }

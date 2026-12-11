@@ -21,6 +21,7 @@
 #include <QLockFile>
 #include <QMutex>
 #include <QPair>
+#include <QProcess>
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QtConcurrent>
@@ -196,6 +197,7 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const {
     case IconRole: return e.icon;
     case DepthRole: return e.depth;
     case ExpandedRole: return m_expanded.contains(e.path);
+    case FoundRole: return e.found;
     }
     return {};
 }
@@ -205,7 +207,7 @@ QHash<int, QByteArray> FolderModel::roleNames() const {
         {NameRole, "name"}, {PathRole, "path"}, {IsDirRole, "isDir"}, {SizeRole, "size"},
         {ModifiedRole, "modified"}, {KindRole, "kind"}, {MimeRole, "mime"},
         {ExtensionRole, "extension"}, {ItemCountRole, "itemCount"}, {SelectedRole, "selected"},
-        {IconRole, "icon"}, {DepthRole, "depth"}, {ExpandedRole, "expanded"},
+        {IconRole, "icon"}, {DepthRole, "depth"}, {ExpandedRole, "expanded"}, {FoundRole, "found"},
     };
 }
 
@@ -264,10 +266,34 @@ void FolderModel::setPath(const QString &path, const QString &sort, bool folders
         reload();
 }
 
+void FolderModel::setSearchContents(bool contents) {
+    if (contents == m_searchContents)
+        return;
+    m_searchContents = contents;
+    emit searchContentsChanged();
+    // The same words, looked for the other way.
+    if (!m_query.isEmpty() && !m_parsing) {
+        m_shownQuery.clear();
+        reload();
+    }
+}
+
+void FolderModel::setFinding(const QString &finding) {
+    if (finding == m_finding)
+        return;
+    m_finding = finding;
+    emit findingChanged();
+}
+
 void FolderModel::setQuery(const QString &query) {
     if (query == m_query)
         return;
     m_query = query;
+    // Ended, a search of the contents is a search of names next time.
+    if (m_query.isEmpty() && m_searchContents) {
+        m_searchContents = false;
+        emit searchContentsChanged();
+    }
     // A search lists matches of its own, from every folder below.
     const bool clearedNarrow = !m_query.isEmpty() && !m_narrow.isEmpty();
     if (clearedNarrow) {
@@ -1216,6 +1242,76 @@ QVector<FolderModel::Entry> FolderModel::search(const QString &root, const QStri
         ::closedir(dir);
     }
     tell(true);
+    sortEntries(entries, sort, locale, foldersFirst);
+    return entries;
+}
+
+QVector<FolderModel::Entry> FolderModel::searchInside(const QString &root, const QString &pattern, bool showHidden,
+                                                      const QString &sort, const std::function<bool()> &stop,
+                                                      int limit, const QLocale &locale,
+                                                      const std::function<void(const QVector<Entry> &)> &found,
+                                                      bool foldersFirst, QString *error) {
+    QVector<Entry> entries;
+    qsizetype told = 0;
+    // One line per file: its path, a NUL, then the number and text of its
+    // first match. Smart case, as yazi's rg plugin searches.
+    QStringList args{"--null", "--line-number", "--max-count", "1", "--no-heading", "--with-filename",
+                     "--color", "never", "--no-messages", "--smart-case", "--max-columns", "300"};
+    if (showHidden)
+        args << "--hidden";
+    args << "--" << pattern << ".";
+    QProcess rg;
+    rg.setWorkingDirectory(root);
+    rg.start("rg", args);
+    if (!rg.waitForStarted()) {
+        if (error)
+            *error = rg.errorString();
+        return entries;
+    }
+    const QString rootPrefix = root.endsWith('/') ? root : root + '/';
+    const QMimeDatabase mimes;
+    QByteArray pending;
+    QElapsedTimer since;
+    since.start();
+    const auto readLines = [&] {
+        pending += rg.readAllStandardOutput();
+        qsizetype end;
+        while ((end = pending.indexOf('\n')) >= 0 && entries.size() < limit) {
+            const QByteArray line = pending.left(end);
+            pending.remove(0, end + 1);
+            const qsizetype nul = line.indexOf('\0');
+            if (nul < 0)
+                continue;
+            QString relative = QFile::decodeName(line.left(nul));
+            if (relative.startsWith("./"))
+                relative = relative.mid(2);
+            Entry e = entryFor(QFileInfo(rootPrefix + relative), mimes);
+            e.name = relative;
+            const QString match = QString::fromUtf8(line.mid(nul + 1));
+            const qsizetype colon = match.indexOf(':');
+            e.found = colon > 0 ? match.left(colon) + ": " + match.mid(colon + 1).trimmed() : match.trimmed();
+            entries.push_back(std::move(e));
+        }
+        if (found && entries.size() > told && since.elapsed() >= 100) {
+            found(entries.mid(told));
+            told = entries.size();
+            since.restart();
+        }
+    };
+    while (rg.state() != QProcess::NotRunning) {
+        if ((stop && stop()) || entries.size() >= limit) {
+            rg.kill();
+            rg.waitForFinished();
+            if (stop && stop())
+                return {};
+            break;
+        }
+        rg.waitForReadyRead(100);
+        readLines();
+    }
+    readLines();
+    if (found && entries.size() > told)
+        found(entries.mid(told));
     sortEntries(entries, sort, locale, foldersFirst);
     return entries;
 }
@@ -2224,7 +2320,7 @@ QVariantMap FolderModel::toMap(const Entry &entry) {
         {"name", entry.name}, {"path", entry.path}, {"isDir", entry.isDir}, {"size", entry.size},
         {"modified", entry.modified}, {"kind", entry.kind}, {"mime", entry.mime},
         {"extension", entry.extension}, {"itemCount", entry.itemCount}, {"icon", entry.icon},
-        {"details", entry.details}, {"depth", entry.depth},
+        {"details", entry.details}, {"depth", entry.depth}, {"found", entry.found},
     };
 }
 
@@ -2357,6 +2453,16 @@ int FolderModel::indexOf(const QString &name) const {
 
 void FolderModel::searchHere(quint64 generation) {
     const QString path = m_path, query = m_query, sort = m_sort;
+    const bool inside = m_searchContents;
+    // Said in the window rather than finding nothing.
+    if (inside && QStandardPaths::findExecutable("rg").isEmpty()) {
+        m_shownQuery = query;
+        clearEntries();
+        setError(tr("Searching inside files needs ripgrep: install the ripgrep package."));
+        setLoading(false);
+        emit loaded();
+        return;
+    }
     const bool showHidden = m_showHidden;
     const bool foldersFirst = m_foldersFirst;
     const QStringList filter = m_filter;
@@ -2365,8 +2471,9 @@ void FolderModel::searchHere(quint64 generation) {
     // A new search starts empty and fills in as matches are found. The same
     // one again (the folder changed under it) leaves its matches up, and
     // replaces them only if they've changed once it's done.
-    const bool fresh = query != m_shownQuery;
-    m_shownQuery = query;
+    const QString shown = (inside ? QStringLiteral("inside:") : QString()) + query;
+    const bool fresh = shown != m_shownQuery;
+    m_shownQuery = shown;
     m_staleClear.stop();
     if (fresh)
         clearEntries();
@@ -2402,9 +2509,13 @@ void FolderModel::searchHere(quint64 generation) {
         emit loaded();
         countFolders(generation, std::exchange(m_recountAll, false));
     });
-    watcher->setFuture(QtConcurrent::run(&FolderModel::listingPool(), [path, query, showHidden, sort, foldersFirst, filter, locale, latest, generation](QPromise<QVector<Entry>> &promise) {
-        search(path, query, showHidden, sort, [&] { return *latest != generation; }, 1000, locale, filter,
-               [&](const QVector<Entry> &found) { promise.addResult(found); }, foldersFirst);
+    watcher->setFuture(QtConcurrent::run(&FolderModel::listingPool(), [path, query, inside, showHidden, sort, foldersFirst, filter, locale, latest, generation](QPromise<QVector<Entry>> &promise) {
+        const auto stop = [&] { return *latest != generation; };
+        const auto found = [&](const QVector<Entry> &entries) { promise.addResult(entries); };
+        if (inside)
+            searchInside(path, query, showHidden, sort, stop, 1000, locale, found, foldersFirst);
+        else
+            search(path, query, showHidden, sort, stop, 1000, locale, filter, found, foldersFirst);
     }));
 }
 

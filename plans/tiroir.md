@@ -55,12 +55,13 @@ What was planned:
 - `tab_create` (t t), `tab_switch` (1–9, `[`, `]`), `tab_swap` (`{`, `}`), `tab_rename` (t r), `close` (C-c), each tab with its own path, history, selection and view.
 - A tab bar that stays out of the way with a single tab.
 
-## 6. Finding
+## 6. Finding (done)
 
-- `filter` (f), `find` / `find --previous` (/, ?), `find_arrow` (n, N), with `--smart` case.
-- `search` with fd (s) and ripgrep (S) as a virtual folder of results that fills as they arrive, cancelled with C-s.
-- Jumps: zoxide (Z) and fzf (z) in a GUI fuzzy picker rather than a terminal, and `g` sequences (home, config, downloads, trash, `g Space` to type a path).
-- A missing `fd`, `rg`, `fzf` or `zoxide` is reported in the window with the package to install.
+- `find` / `find --previous` (/, ?) in a line at the foot of the files, in the status line's place, as vim's: the cursor goes to the next name that holds what's typed, as it's typed, and the part that matched is marked in the rows; Enter keeps it for `find_arrow` (n, N), which go round the ends; Escape puts the cursor back. Smart case. Nothing is hidden: that's `filter` (f).
+- `plugin rg` (S) looks inside the files below with ripgrep: the results folder fills as they arrive, as `plugin fd` (s, Folio's own search) does, and each file shows the line it found. `escape --search` (C-s) ends either.
+- `plugin fzf` (z) and `plugin zoxide` (Z) in Tiroir's own picker (`JumpPicker.qml`, `Jumper`), filtered as it's typed rather than by fzf in a terminal: z among everything fd lists under the folder, Z among the folders zoxide remembers. Every folder Tiroir goes to is told to zoxide, as yazi's zoxide plugin does.
+- `plugin trash` (g t). The other `g` sequences come from the keymap (`cd ~`, `cd ~/.config`, …, `g Space` to type a path).
+- A missing `rg`, `fd` or `zoxide` is said in the window with the package to install.
 
 ## 7. Shell, opening, bulk rename
 

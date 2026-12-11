@@ -25,6 +25,7 @@
 #include "helddrag.h"
 #include "inputmode.h"
 #include "keyengine.h"
+#include "jumper.h"
 #include "tasks.h"
 #include "yaziconfig.h"
 #include "kineticscroll.h"
@@ -220,6 +221,7 @@ static void setUp(QGuiApplication &app) {
     KeyMap::registerQml();
     YaziConfig::registerQml();
     Tasks::registerQml();
+    Jumper::registerQml();
 }
 
 // `tiroir preview [--hidden] [--folders-first] [--sort name|kind|modified|oldest|size] [--follow] FILE`:

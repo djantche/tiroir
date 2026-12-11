@@ -7,7 +7,7 @@ Tiroir (`tiroir`) is a keyboard-first file manager with its own window: [yazi](h
 Tiroir has just been forked: for now it behaves as Folio does, and yazi's keys arrive one milestone at a time (see [plans/tiroir.md](plans/tiroir.md)).
 
 - **Three views**: Finder-style columns, a list that opens folders in place as a tree, and a grid with real previews. Ctrl+1/2/3 switches.
-- **Space previews** pictures, video, audio, PDFs, text and Markdown at full size, and the names inside archives, in their own window.
+- **Tab previews** pictures, video, audio, PDFs, text and Markdown at full size, and the names inside archives, in their own window.
 - **The sidebar** holds everything in your home folder, Tiroir-pinned folders, Recents, Trash with restore, your drives, and the machines on your tailnet, which open over SFTP.
 - **Right-click** (or Alt+Enter) to open with another app, rename, duplicate, compress, share by Dropbox link, Taildrop or LocalSend, and delete. Copy and paste work with other apps, and nothing is ever overwritten.
 - **Plugins** add sidebar sections, Share entries and views; Tailscale, Dropbox and LocalSend are plugins too. [docs/plugins.md](docs/plugins.md) shows how to write one.
@@ -26,7 +26,7 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | h / l, H / L | Parent folder / into a folder, back / forward. In the list, h / l close and open a folder in place; in the grid, h j k l move in four directions. o or ⏎ goes into a folder in every view, Backspace goes up |
 | g then h, c, d | Home, ~/.config, ~/Downloads (a popup shows what can follow) |
 | ⏎ or o, O | Open, open with |
-| Tab | Preview |
+| Tab | Preview, in a floating window: h / l previous and next file, j / k scroll, o opens, p plays or pauses, Tab, q or Esc closes |
 | Space, Ctrl+A, Ctrl+R, Esc | Mark, select all, invert, let go |
 | v / V | Visual mode: select / unselect from here as you move |
 | y / x / p, Ctrl+C / X / V | Copy, cut, paste (copied items get a green mark, cut ones a red one) |
@@ -41,7 +41,10 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | m then a letter | Shown after each name: s size, m modified, b created, p permissions, o owner, n nothing |
 | g f | Follow the link under the cursor |
 | w | Task manager: j / k choose, x cancels, ⏎ shows in full, w or Esc closes |
-| f / s | Filter this folder / search here and below |
+| f / s / S | Filter this folder / search names here and below / search inside the files below, with ripgrep (Ctrl+S ends it) |
+| / / ?, n / N | Find a name here as you type, down or up, then the next or previous one (a capital minds case) |
+| z / Z | Jump to a file or folder below (fd) / to a folder you've been to (zoxide), picked as you type |
+| g t | The trash |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
 | Ctrl+H / Ctrl+L | To the sidebar / back to the files (in the sidebar: j / k, gg / G, l, o or ⏎ opens, h or Esc goes back) |

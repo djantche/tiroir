@@ -38,6 +38,12 @@ class FolderModel : public QAbstractListModel, public QQmlParserStatus {
     // (ignoring case), as typed over the view. Unlike a query it looks no
     // deeper and reads nothing again: it narrows what's already listed.
     Q_PROPERTY(QString narrow READ narrow WRITE setNarrow NOTIFY narrowChanged)
+    // Set, a query looks inside the files below rather than at their names,
+    // with ripgrep (yazi's S). It's let go of with the query.
+    Q_PROPERTY(bool searchContents READ searchContents WRITE setSearchContents NOTIFY searchContentsChanged)
+    // What yazi's find (/) looks for among the names shown, for the rows to
+    // mark; it moves the cursor, never narrows or reads anything.
+    Q_PROPERTY(QString finding READ finding WRITE setFinding NOTIFY findingChanged)
     // The items a plugin's view lists, as Plugins::views gives them.
     Q_PROPERTY(QVariantList items READ items WRITE setItems NOTIFY itemsChanged)
     // A file chooser's filter: only files that fit it are listed (see fits()).
@@ -62,6 +68,7 @@ public:
         IconRole,
         DepthRole,
         ExpandedRole,
+        FoundRole,
     };
 
     struct Entry {
@@ -83,6 +90,9 @@ public:
         // How deep in the tree: 0 for the folder's own items, 1 for those of
         // a folder opened in place under them, and so on.
         int depth = 0;
+        // Searching inside files: the first line that matched, with its
+        // number ("12: the line").
+        QString found;
     };
 
     explicit FolderModel(QObject *parent = nullptr);
@@ -104,6 +114,10 @@ public:
     void setFoldersFirst(bool foldersFirst);
     // Goes to `path` already in `sort` and `foldersFirst`, listing it once.
     void setPath(const QString &path, const QString &sort, bool foldersFirst);
+    bool searchContents() const { return m_searchContents; }
+    void setSearchContents(bool contents);
+    QString finding() const { return m_finding; }
+    void setFinding(const QString &finding);
     QString query() const { return m_query; }
     void setQuery(const QString &query);
     QString narrow() const { return m_narrow; }
@@ -238,6 +252,15 @@ public:
     // returns true.
     // `found`, when given, gets the matches as they're found, a batch at a
     // time (every tenth of a second at most), in no order.
+    // Every file under `root` whose contents match `pattern` (a regular
+    // expression, case-insensitive unless it has a capital), with ripgrep,
+    // each with its first matching line: named, limited, stopped and told
+    // about as search() does. Empty with `error` set when rg can't run.
+    static QVector<Entry> searchInside(const QString &root, const QString &pattern, bool showHidden,
+                                       const QString &sort, const std::function<bool()> &stop = {}, int limit = 1000,
+                                       const QLocale &locale = QLocale(),
+                                       const std::function<void(const QVector<Entry> &)> &found = {},
+                                       bool foldersFirst = false, QString *error = nullptr);
     static QVector<Entry> search(const QString &root, const QString &query, bool showHidden, const QString &sort,
                                  const std::function<bool()> &stop = {}, int limit = 1000,
                                  const QLocale &locale = QLocale(), const QStringList &filter = {},
@@ -254,6 +277,8 @@ signals:
     void foldersFirstChanged();
     void queryChanged();
     void narrowChanged();
+    void searchContentsChanged();
+    void findingChanged();
     void itemsChanged();
     void filterChanged();
     void selectionChanged();
@@ -308,6 +333,8 @@ private:
     bool m_foldersFirst = false;
     QString m_query;
     QString m_narrow;
+    bool m_searchContents = false;
+    QString m_finding;
     // Everything listed, while `m_narrow` shows only part of it.
     QVector<Entry> m_listed;
     QVariantList m_items;

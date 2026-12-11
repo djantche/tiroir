@@ -612,6 +612,8 @@ FocusScope {
                     chevron: true
                     current: selected
                     cursor: ListView.isCurrentItem
+                    finding: backend.folder.finding
+                    foundLine: backend.folder.searchContents ? backend.folder.get(index).found || "" : ""
                     onClicked: (modifiers) => {
                         if (view.resumeDoubleClick(modifiers, tapScenePosition))
                             return

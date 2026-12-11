@@ -1,4 +1,6 @@
 #include "test_helpers.h"
+#include "jumper.h"
+#include <QProcess>
 
 #include <QClipboard>
 #include <QSignalSpy>
@@ -580,6 +582,182 @@ keymap = [ { on = "x", run = "quit" } ]
         QTRY_COMPARE(focused(), QString("Delete"));
         typeText(f.window, "y");
         QTRY_VERIFY(!QFile::exists(dir.filePath("a.txt")));
+    }
+
+    void findMovesTheCursorToMatchingNames()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"apple", "banana", "cherry", "grape", "papaya"})
+            write(dir.filePath(QString::fromLatin1(name)), "x");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 5);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorName(), QString("apple"));
+
+        // / goes to the first name that holds what's typed, as it's typed;
+        // Escape puts the cursor back.
+        typeText(f.window, "/");
+        QTRY_VERIFY(f.pane->property("typing").toBool());
+        typeText(f.window, "ch");
+        QTRY_COMPARE(cursorName(), QString("cherry"));
+        QCOMPARE(m->finding(), QString("ch"));
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(cursorName(), QString("apple"));
+        QCOMPARE(m->finding(), QString());
+
+        // Enter keeps it for n and N, which go round the ends.
+        typeText(f.window, "/");
+        QTRY_VERIFY(f.pane->property("typing").toBool());
+        typeText(f.window, "a");
+        QTRY_COMPARE(f.pane->property("findCount").toInt(), 4);
+        QCOMPARE(cursorName(), QString("apple"));
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        typeText(f.window, "n");
+        QTRY_COMPARE(cursorName(), QString("banana"));
+        typeText(f.window, "n");
+        QTRY_COMPARE(cursorName(), QString("grape"));
+        typeText(f.window, "N");
+        QTRY_COMPARE(cursorName(), QString("banana"));
+        typeText(f.window, "NN");
+        QTRY_COMPARE(cursorName(), QString("papaya"));
+        // The rows mark the part that matched.
+        QVERIFY(findVisibleItem(f.window->contentItem(), [](QQuickItem *item) {
+            const QString text = item->property("text").toString();
+            return text.startsWith("p<b><u>") && text.endsWith("</u></b>paya");
+        }));
+
+        // ? looks upward, and a capital makes it mind case.
+        typeText(f.window, "?");
+        QTRY_VERIFY(f.pane->property("typing").toBool());
+        typeText(f.window, "B");
+        QTRY_COMPARE(f.pane->property("findCount").toInt(), 0);
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(cursorName(), QString("papaya"));
+        typeText(f.window, "?");
+        QTRY_VERIFY(f.pane->property("typing").toBool());
+        typeText(f.window, "e");
+        QTRY_COMPARE(cursorName(), QString("grape"));
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        // Escape lets go of it.
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_COMPARE(m->finding(), QString());
+    }
+
+    void searchInsideFilesShowsTheLineFound()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("deep/er"));
+        write(dir.filePath("one.txt"), "nothing here\n");
+        write(dir.filePath("deep/two.txt"), "first\nthe Needle is here\n");
+        write(dir.filePath("deep/er/three.md"), "a needle again\n");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 2);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+
+        // S looks inside the files below, ignoring case for a word in small
+        // letters, and each file found says its line.
+        typeText(f.window, "S");
+        QTRY_VERIFY(m->searchContents());
+        typeText(f.window, "needle");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(m->query(), QString("needle"));
+        QTRY_COMPARE(m->count(), 2);
+        QTRY_VERIFY(!m->loading());
+        QStringList names, lines;
+        for (int i = 0; i < m->count(); ++i) {
+            names << m->get(i).value("name").toString();
+            lines << m->get(i).value("found").toString();
+        }
+        names.sort();
+        lines.sort();
+        QCOMPARE(names, QStringList({"deep/er/three.md", "deep/two.txt"}));
+        QCOMPARE(lines, QStringList({"1: a needle again", "2: the Needle is here"}));
+
+        // Ctrl+S ends it, and the next search looks at names again.
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QTest::keyClick(f.window, Qt::Key_S, Qt::ControlModifier);
+        QTRY_COMPARE(m->query(), QString());
+        QVERIFY(!m->searchContents());
+        QTRY_COMPARE(m->count(), 2);
+    }
+
+    void jumpsGoWhereWhatsTypedLeads()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("alpha/deep"));
+        QVERIFY(QDir(dir.path()).mkpath("beta/remembered"));
+        write(dir.filePath("alpha/deep/target.txt"), "t");
+        write(dir.filePath("alpha/other.txt"), "o");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 2);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FolderModel *m = f.backend->folder();
+        const auto cursorName = [&] { return m->get(f.pane->property("currentIndex").toInt()).value("name").toString(); };
+
+        // z picks among everything below, and goes to a file in its folder.
+        typeText(f.window, "z");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "trgt");
+        QTRY_COMPARE(Jumper::instance()->matches("trgt").size(), 1);
+        QTest::qWait(300);
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), dir.filePath("alpha/deep"));
+        QTRY_COMPARE(cursorName(), QString("target.txt"));
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // Z picks among the folders zoxide remembers.
+        QCOMPARE(QProcess::execute("zoxide", {"add", "--", dir.filePath("beta/remembered")}), 0);
+        typeText(f.window, "Z");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "remem");
+        QTRY_VERIFY(!Jumper::instance()->loading());
+        QTest::qWait(300);
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), dir.filePath("beta/remembered"));
+
+        // Without the tool, the picker says which package to install.
+        const QString zoxide = Jumper::zoxide;
+        Jumper::zoxide = QStringLiteral("tiroir-no-such-zoxide");
+        typeText(f.window, "Z");
+        QTRY_VERIFY(Jumper::instance()->error().contains("zoxide package"));
+        Jumper::zoxide = zoxide;
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!f.pane->property("asking").toBool());
+    }
+
+    void jumpsRankCloseLettersFirst()
+    {
+        QVERIFY(Jumper::score("src/b/a/r.cpp", "bar", false) >= 0);
+        QVERIFY(Jumper::score("src/foo/bar.cpp", "bar", false) > Jumper::score("src/b/a/r.cpp", "bar", false));
+        QCOMPARE(Jumper::score("src/foo.cpp", "bar", false), -1);
+        QCOMPARE(Jumper::score("Bar.cpp", "bar", true), -1);
+        // Words in any order.
+        QVERIFY(Jumper::score("music/live/jazz.flac", "jazz live", false) >= 0);
+    }
+
+    void gtGoesToTheTrash()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        typeText(f.window, "gt");
+        QTRY_COMPARE(f.backend->path(), QDir::cleanPath(FileOps::homeTrash() + "/files"));
     }
 
     void yaziTomlIsReadOverThePreset()
