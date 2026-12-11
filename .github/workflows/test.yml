@@ -30,7 +30,8 @@ jobs:
           source "$RUNNER_TEMP/PKGBUILD"
           deps=("${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}")
           # tomlplusplus is Tiroir's own, for yazi's keymap.toml, until it has a recipe.
-          pacman -S --noconfirm --needed base-devel cmake dbus tomlplusplus "${deps[@]%%[<>=]*}"
+          # fd, ripgrep, fzf and zoxide are the tools yazi's finding and jumping run, which their tests use.
+          pacman -S --noconfirm --needed base-devel cmake dbus tomlplusplus fd ripgrep fzf zoxide "${deps[@]%%[<>=]*}"
 
       - name: Set up a user and a locale like a desktop's
         # Root can read any file, so tests about unreadable ones need an ordinary user, with a second group for tests that change a file's group; and the container generates no locale.
