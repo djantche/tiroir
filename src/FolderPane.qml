@@ -14,6 +14,15 @@ FocusScope {
     readonly property bool active: !!host && host.activePane === pane
     readonly property var paneBackend: backend
     readonly property var paneFileOps: fileOps
+    // yazi's tab_rename: what the tab is called instead of its folder.
+    property string tabName: ""
+    // Stops following the window's remembered view, which another tab may
+    // now change.
+    function keepView() {
+        const view = viewMode
+        viewMode = view
+    }
+    function say(glyph, text) { sortSaid.say(glyph, text) }
     // Each sort order, for the sidebar's button and its menu, and for Ctrl+S
     // and Ctrl+Shift+S.
     readonly property var sortOrders: [
@@ -94,7 +103,11 @@ FocusScope {
                                 || !!fileOps.clash.name
                                 || backend.mounter.asking
     onAskingChanged: {
-        if (asking)
+        // A tab out of sight that needs an answer (a name clash in a copy
+        // it's making) comes forward rather than waiting unseen.
+        if (asking && !active && host && host.showTab)
+            host.showTab(pane)
+        if (asking || !active)
             return
         if (host && host.tasksVisible)
             host.returnKeyboard()
@@ -356,10 +369,14 @@ FocusScope {
         case "open":
             if (!current.path)
                 break
-            if (opts.interactive)
+            if (opts.interactive) {
                 openOpenWith(current.path, current.mime || "")
-            else
-                backend.open(current.path)
+            } else {
+                // yazi opens the selection, or the cursor's item with --hovered.
+                if (opts.hovered !== true)
+                    escapeVisual()
+                openPaths(opts.hovered === true || backend.folder.selectedCount < 2 ? [current.path] : backend.folder.selectedPaths())
+            }
             break
         case "spot": backend.togglePreview(current.path || ""); break
         case "sort": sortBy(args[0] || "", opts); break
@@ -427,9 +444,27 @@ FocusScope {
                 deleteSelected()
             break
         case "rename":
-            if (fileKeys && !inTrash && current.path)
+            // yazi: with files selected, and no --hovered, every selected
+            // name is edited at once, in an editor. Two or more: one is as
+            // often only where Tiroir left the cursor after an arrival.
+            if (fileKeys && !inTrash && backend.path.startsWith("/") && opts.hovered !== true && backend.folder.selectedCount > 1) {
+                escapeVisual()
+                fileOps.bulkRename(backend.folder.selectedPaths())
+            } else if (fileKeys && !inTrash && current.path) {
                 openDialog("RenameDialog.qml", d => d.openAt(current, opts.cursor || ""))
+            }
             break
+        case "bulk_rename":
+            if (fileKeys && !inTrash && backend.path.startsWith("/")) {
+                escapeVisual()
+                fileOps.bulkRename(selectedPaths())
+            }
+            break
+        case "bulk_create":
+            if (fileKeys && !inTrash && backend.path.startsWith("/"))
+                fileOps.bulkCreate(backend.path)
+            break
+        case "shell": runShell(args[0] || "", opts); break
         case "filter": pathBar.narrowBy(""); break
         case "plugin":
             // Folio's search, by name in this folder and every one below it,
@@ -446,12 +481,21 @@ FocusScope {
                 notYet(command)
             break
         case "help": if (host) host.helpVisible = true; break
-        case "quit":
+        // Work under way goes on after a tab or the window closes.
+        case "quit": if (host) host.close(); break
         case "close":
-            // No tabs yet: closing the last one closes the window. Work under
-            // way goes on after it, as it does when the window is closed.
+        case "tab_close": if (host) host.closeTab(); break
+        case "tab_create":
             if (host)
-                host.close()
+                host.newTab(opts.current ? "" : args[0] ? args[0].replace(/^~(?=\/|$)/, places.home) : places.home)
+            break
+        case "tab_switch": if (host) host.switchTab(parseInt(args[0] || "0"), opts.relative === true); break
+        case "tab_swap": if (host) host.swapTab(parseInt(args[0] || "0")); break
+        case "tab_rename":
+            if (opts.interactive)
+                openDialog("TabNameDialog.qml", d => d.open(pane))
+            else
+                tabName = args[0] || ""
             break
         default: notYet(command)
         }
@@ -703,12 +747,77 @@ FocusScope {
         function onChanged() { pane.sayConfigErrors() }
     }
     Component.onCompleted: Qt.callLater(sayConfigErrors)
+    // yazi's shell: the command in a dialog that shows what it will run, and
+    // runs it on Enter (see ShellDialog). Typed (--interactive), or one from
+    // a key of the user's own, which is never run without being shown.
+    // yazi's open: each file by the user's own [open] rules, one command for
+    // all the files a rule gives to the same opener when it takes them all at
+    // once, and the desktop's default app for what no rule names. One folder
+    // is entered, as ever.
+    function openPaths(paths) {
+        if (paths.length === 1 && YaziConfig.openersFor(paths[0]).length === 0) {
+            backend.open(paths[0])
+            return
+        }
+        const commands = []
+        const archives = []
+        for (const path of paths) {
+            const openers = YaziConfig.openersFor(path)
+            if (openers.length === 0) {
+                if (fileOps.canExtract([path]))
+                    archives.push(path)
+                else if (!fileOps.isFolder(path))
+                    backend.open(path)
+                continue
+            }
+            const opener = openers[0]
+            const same = commands.find(c => c.opener.run === opener.run && c.opener.block === opener.block
+                                            && c.opener.orphan === opener.orphan && ShellCommand.spread(opener.run))
+            if (same)
+                same.files.push(path)
+            else
+                commands.push({ opener: opener, files: [path] })
+        }
+        if (archives.length > 0)
+            fileOps.extract(archives)
+        for (const c of commands)
+            fileOps.runCommand(ShellCommand.splat(c.opener.run, [{ selected: c.files, hovered: c.files[0] }], 0, []),
+                               backend.path.startsWith("/") ? backend.path : places.home, c.opener.block, c.opener.orphan)
+    }
+    function shellTabs() {
+        const panes = host && host.tabs && host.tabs.length > 0 ? host.tabs : [pane]
+        return panes.map(p => ({ selected: p.selectedPaths(), hovered: p.current.path || "" }))
+    }
+    function runShell(run, opts) {
+        if (!fileKeys || (!opts.interactive && run.length === 0))
+            return
+        if (!backend.path.startsWith("/")) {
+            say("code", qsTr("A command runs in a folder: this isn't one."))
+            return
+        }
+        escapeVisual()
+        const cwd = typeof opts.cwd === "string" && opts.cwd.length > 0 ? opts.cwd.replace(/^~(?=\/|$)/, places.home) : backend.path
+        openDialog("ShellDialog.qml", d => d.open({
+            run: run, cursor: opts.cursor, block: opts.block === true, orphan: opts.orphan === true,
+            cwd: cwd, tabs: shellTabs(), tab: host ? Math.max(0, host.tabIndex) : 0, yanked: fileOps.clipboardPaths()
+        }))
+    }
     function notYet(command) {
         sortSaid.say("code", qsTr("%1 isn't in Tiroir yet").arg(command.run))
     }
 
     // A drive being ejected can't be in use: a pane showing a folder on it
     // goes home, and its preview closes.
+    // What an editor changed in a bulk rename or create, said for a yes or no
+    // before anything is done. The lines are kept as they are written.
+    Connections {
+        target: fileOps
+        function onBulkAsk(heading, lines, plan) {
+            const shown = lines.length > 12 ? lines.slice(0, 12).concat([qsTr("…and %Ln more", "", lines.length - 12)]) : lines
+            pane.openConfirm(heading, shown.join("\n"), plan.kind === "rename" ? qsTr("Rename") : qsTr("Create"),
+                             () => fileOps.applyBulk(plan))
+        }
+    }
     Connections {
         target: places
         function onReleasing(root) {
@@ -904,6 +1013,13 @@ FocusScope {
         // Room for the path bar, which is drawn on top so it can reach over
         // the sidebar.
         Item { Layout.fillWidth: true; implicitHeight: pathBar.implicitHeight }
+        // The tabs, once there's more than one.
+        Loader {
+            Layout.fillWidth: true
+            active: !!pane.host && !!pane.host.tabs && pane.host.tabs.length > 1
+            visible: active
+            sourceComponent: TabStrip { host: pane.host }
+        }
         // Slow work of the backend's own (connecting to a server) that ends
         // within a second never flashes the banner. File work is in the
         // task manager and the status line.
@@ -1032,7 +1148,9 @@ FocusScope {
                     item.letGo()
                 else
                     item.select(backend.folder.indexOfPath(pane.lastPath), true)
-                if (!pane.modalOpen && !(pane.host && pane.host.chooserTyping))
+                // A new tab isn't shown yet: it mustn't take the keyboard.
+                if (!pane.modalOpen && !(pane.host && pane.host.chooserTyping)
+                    && (pane.active || !pane.host || !pane.host.activePane))
                     item.focusView()
             }
 

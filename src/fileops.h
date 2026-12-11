@@ -191,6 +191,9 @@ public:
     // ".pdf" in "Report v1.2.pdf", ".tar.gz" kept whole. -1 for folders and
     // dotfiles, which have none.
     Q_INVOKABLE static int extensionStart(const QString &name, bool isDir);
+    // Whether `path` is a folder, for the files of a selection that opening
+    // leaves be.
+    Q_INVOKABLE static bool isFolder(const QString &path);
     // First free name in `folder` for a new folder ("Untitled Folder",
     // "Untitled Folder 2"...).
     Q_INVOKABLE QString suggestNewFolderName(const QString &folder) const;
@@ -213,6 +216,27 @@ public:
     // Makes the app what the file's type opens with from now on.
     Q_INVOKABLE void setDefaultApp(const QString &path, const QString &appId);
     Q_INVOKABLE void openTerminal(const QString &folder);
+    // yazi's shell: runs `command` with sh in `cwd`, as a task that fails
+    // with what the command printed when it exits with an error. `terminal`
+    // (yazi's block) is for what needs a keyboard and a screen: it runs in
+    // Omarchy's terminal, and the task lasts as long as that window does.
+    // `orphan` lets go of it at once, as no task.
+    Q_INVOKABLE void runCommand(const QString &command, const QString &cwd, bool terminal = false, bool orphan = false);
+    // What starts the terminal; tests start their own.
+    static inline QString terminalProgram = QStringLiteral("xdg-terminal-exec");
+    // yazi's bulk_rename (r with files selected) and bulk_create (A): the
+    // names go in a text file that $EDITOR opens in Omarchy's terminal, as a
+    // task that lasts as long as the editor does. What was changed in it is
+    // then said in `bulkAsk`, for a confirmation in the window; nothing is
+    // done before the answer reaches applyBulk, which does it as one task and
+    // one undo.
+    Q_INVOKABLE void bulkRename(const QStringList &paths);
+    Q_INVOKABLE void bulkCreate(const QString &folder);
+    Q_INVOKABLE void applyBulk(const QVariantMap &plan);
+    // The renames to make, in the order that keeps one from overwriting
+    // another's name (yazi's prioritized_paths): `from` and `to` are the old
+    // and new names, equally many and each pair different.
+    static QList<std::pair<QString, QString>> bulkOrder(const QStringList &from, const QStringList &to);
 
     // Drives, through udisks (see Disks). The disk a drive mounted at
     // `root` is on, for its menu and the format dialog: {id, title, label},
@@ -363,6 +387,9 @@ public:
                                 QList<Step> *steps = nullptr);
 
 signals:
+    // A bulk rename or create wants an answer: `heading`, `lines` (what will
+    // be done, one each) and `plan`, which applyBulk takes back on a yes.
+    void bulkAsk(const QString &heading, const QStringList &lines, const QVariantMap &plan);
     void busyChanged();
     void progressChanged();
     void jobFinished();
@@ -454,6 +481,10 @@ private:
                        const QHash<QString, Choice> &choices = {}, bool duplicating = false);
     // Remembers a change for undo, forgetting what was undone before it.
     static void remember(const Change &change);
+    // Has `then` read the lines `initial` is edited into, in $EDITOR in a
+    // terminal (see bulkRename).
+    void editInTerminal(const QString &title, const QString &initial, const QString &folder,
+                        std::function<void(const QStringList &)> then);
     // Has every change remembered follow the items `job` made again under
     // another inode.
     static void renumber(const Job &job);

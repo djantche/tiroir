@@ -8,4 +8,6 @@ prepend_keymap = [
 	{ on = "<C-c>", run = "yank",       desc = "Copy the selected files" },
 	{ on = "<C-x>", run = "yank --cut", desc = "Cut the selected files" },
 	{ on = "<C-v>", run = "paste",      desc = "Paste the copied or cut files" },
+	# Ctrl+C copies here, so tabs close as a browser's do.
+	{ on = "<C-w>", run = "close",      desc = "Close the tab, or the window if it's the last" },
 ]

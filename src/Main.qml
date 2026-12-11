@@ -81,8 +81,100 @@ ApplicationWindow {
     property string viewMode: "trio"
     property real zoom: 1
 
-    // The pane keys, the sidebar and the details go to.
-    property var activePane: leftPane
+    // The pane keys, the sidebar and the details go to: the tab shown.
+    property var activePane: firstTab.item as FolderPane
+    // yazi's tabs, in order: each a pane with its own folder, history,
+    // selection, view and file work. The first is the window's own, on the
+    // window's backend; the others are made by `windows`.
+    property var tabs: firstTab.item ? [firstTab.item as FolderPane] : []
+    readonly property int tabIndex: tabs.indexOf(activePane)
+    readonly property int maxTabs: 9
+    function showTab(pane) {
+        if (!pane || pane === activePane)
+            return
+        // The preview follows the tab it was opened from.
+        if (activePane && activePane.paneBackend.previewing)
+            activePane.paneBackend.togglePreview("")
+        activePane = pane
+        // A tab waiting on an answer gives the keyboard back to its dialog.
+        if (pane.asking)
+            pane.forceActiveFocus()
+        else
+            pane.focusView()
+    }
+    // yazi's tab_create: a tab beside this one, on `path`, or, without one,
+    // on this folder with the cursor on the same item.
+    function newTab(path) {
+        const from = activePane
+        if (chooser) {
+            from.say("code", qsTr("A file dialog has no tabs."))
+            return
+        }
+        if (tabs.length >= maxTabs) {
+            from.say("code", qsTr("No more than %1 tabs at once.").arg(maxTabs))
+            return
+        }
+        // Each tab has its own view from here on.
+        from.keepView()
+        const pane = windows.newTab(win, paneArea)
+        if (!pane)
+            return
+        pane.anchors.fill = paneArea
+        pane.barLeft = Qt.binding(() => sidebar.width + 1)
+        pane.visible = Qt.binding(() => win.activePane === pane)
+        pane.viewMode = from.viewMode
+        pane.linemodeChosen = from.linemodeChosen
+        pane.paneBackend.folder.showHidden = from.paneBackend.folder.showHidden
+        const next = tabs.slice()
+        next.splice(tabIndex + 1, 0, pane)
+        tabs = next
+        const at = from.current.path
+        const here = from.paneBackend.path
+        showTab(pane)
+        if (path)
+            pane.paneBackend.navigate(path)
+        else if (at && here.startsWith("/") && from.current.kind !== "item")
+            pane.paneBackend.showItem(at)
+        else
+            pane.paneBackend.navigate(here)
+    }
+    // Closes a tab (the one shown, unless told); the last one closes the
+    // window. Work under way in it goes on.
+    function closeTab(pane) {
+        const gone = pane || activePane
+        if (tabs.length < 2) {
+            close()
+            return
+        }
+        const i = tabs.indexOf(gone)
+        const rest = tabs.filter(p => p !== gone)
+        if (gone === activePane)
+            showTab(rest[Math.min(i, rest.length - 1)])
+        tabs = rest
+        if (gone === firstTab.item)
+            firstTab.active = false
+        else
+            windows.closeTab(win, gone)
+    }
+    // yazi's tab_switch: the tab numbered from 0, or `by` tabs round.
+    function switchTab(step, relative) {
+        const n = tabs.length
+        const i = relative ? ((tabIndex + step) % n + n) % n : step
+        if (i >= 0 && i < n)
+            showTab(tabs[i])
+    }
+    // yazi's tab_swap: this tab trades places with the one `by` away,
+    // stopping at the ends.
+    function swapTab(by) {
+        const i = tabIndex
+        const to = Math.max(0, Math.min(tabs.length - 1, i + by))
+        if (to === i)
+            return
+        const next = tabs.slice()
+        next[i] = tabs[to]
+        next[to] = tabs[i]
+        tabs = next
+    }
     // Exposed separately from `typing` so FolderPane can read chooser state
     // without a circular binding back through `activePane.typing`.
     readonly property bool chooserTyping: !!chooserBar.item && chooserBar.item.typing
@@ -152,11 +244,11 @@ ApplicationWindow {
         // A file chooser's bar is the last stop: its name, or its answer.
         const bar = chooserBar.item
         // The pane, then its details.
-        const stops = [sidebar, leftPane]
+        const stops = [sidebar, activePane]
         const details = []
-        if (leftPane.details && leftPane.details.takesKeyboard) {
-            stops.push(leftPane.details)
-            details.push(leftPane.details)
+        if (activePane.details && activePane.details.takesKeyboard) {
+            stops.push(activePane.details)
+            details.push(activePane.details)
         }
         if (bar)
             stops.push(bar)
@@ -205,12 +297,24 @@ ApplicationWindow {
             }
             Rectangle { Layout.topMargin: parent.parent.barHeight; Layout.fillHeight: true; implicitWidth: 1; color: Qt.alpha(theme.foreground, 0.12) }
 
-            FolderPane {
-                id: leftPane
-                barLeft: sidebar.width + 1
+            // The tabs' panes, one on top of the other; only the one shown
+            // is visible.
+            Item {
+                id: paneArea
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                focus: true
+                // The first tab, in a Loader so that it can be closed too.
+                Loader {
+                    id: firstTab
+                    anchors.fill: parent
+                    focus: true
+                    sourceComponent: FolderPane {
+                        id: first
+                        barLeft: sidebar.width + 1
+                        visible: win.activePane === first
+                        focus: true
+                    }
+                }
             }
         }
 

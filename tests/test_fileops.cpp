@@ -36,6 +36,24 @@ class FileOpsTests : public TiroirTestBase {
     Q_OBJECT
 
 private slots:
+    void bulkRenamesGoInAnOrderThatKeepsNamesApart()
+    {
+        // yazi's own cases: a chain from its end, two onto one name, a swap
+        // as written, a cycle after what can be ordered.
+        const auto order = [](const QStringList &from, const QStringList &to) {
+            QStringList flat;
+            for (const auto &[a, b] : FileOps::bulkOrder(from, to))
+                flat << a + ">" + b;
+            return flat;
+        };
+        QCOMPARE(order({"2", "1", "3"}, {"3", "2", "4"}), QStringList({"3>4", "2>3", "1>2"}));
+        QCOMPARE(order({"1", "2", "3"}, {"3", "3", "4"}), QStringList({"3>4", "1>3", "2>3"}));
+        QCOMPARE(order({"2", "1"}, {"1", "2"}), QStringList({"2>1", "1>2"}));
+        QCOMPARE(order({"3", "2", "1", "a", "b"}, {"2", "1", "3", "b", "c"}),
+                 QStringList({"b>c", "a>b", "3>2", "2>1", "1>3"}));
+        QCOMPARE(order({"b", "a", "c"}, {"b_", "a_", "c_"}), QStringList({"b>b_", "a>a_", "c>c_"}));
+    }
+
     void foldersRememberTheirOrderAndPassItDown()
     {
         QTemporaryDir home;

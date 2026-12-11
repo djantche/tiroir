@@ -3098,6 +3098,356 @@ void FileOps::openTerminal(const QString &folder) {
         emit failed(tr("Couldn't start a terminal: xdg-terminal-exec isn't installed."));
 }
 
+namespace {
+struct CommandResult {
+    bool started = false;
+    int code = 0;
+    QString output;
+};
+
+// Runs `program` and waits for it, off the GUI thread, stopping it when the
+// job is cancelled. With a `sentinel`, the work isn't over until a file is
+// there to say so: a terminal that hands its window to one already running
+// returns at once, while what it runs is still under way.
+CommandResult runProcess(const QString &program, const QStringList &args, const QString &cwd, FileOps::Job &job,
+                         const QString &sentinel = {}) {
+    CommandResult result;
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.setWorkingDirectory(cwd);
+    process.start(program, args);
+    result.started = process.waitForStarted();
+    if (!result.started) {
+        result.output = process.errorString();
+        return result;
+    }
+    while (!process.waitForFinished(stopCheckMs) && process.state() != QProcess::NotRunning) {
+        if (job.cancelled) {
+            process.kill();
+            process.waitForFinished();
+            return result;
+        }
+    }
+    // What matters of a long output is how it ended.
+    const QString output = QString::fromLocal8Bit(process.readAll()).trimmed();
+    result.output = output.size() > 600 ? QChar(0x2026) + output.right(600) : output;
+    result.code = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
+    if (sentinel.isEmpty() || result.code != 0)
+        return result;
+    while (!QFile::exists(sentinel) && !job.cancelled)
+        ::usleep(stopCheckMs * 1000);
+    QFile told(sentinel);
+    if (told.open(QIODevice::ReadOnly))
+        result.code = QString::fromUtf8(told.readAll()).trimmed().toInt();
+    return result;
+}
+} // namespace
+
+void FileOps::runCommand(const QString &command, const QString &cwd, bool terminal, bool orphan) {
+    if (command.trimmed().isEmpty())
+        return;
+    const QString program = terminal ? terminalProgram : QStringLiteral("sh");
+    const QStringList args = terminal ? QStringList{"sh", "-c", command} : QStringList{"-c", command};
+    if (terminal && QStandardPaths::findExecutable(program).isEmpty()) {
+        emit failed(tr("Running this needs a terminal: install the xdg-terminal-exec package."));
+        return;
+    }
+    if (orphan) {
+        if (!QProcess::startDetached(program, args, cwd))
+            emit failed(tr("Couldn't run %1").arg(command));
+        return;
+    }
+    // The first line is what the task manager names it by.
+    QString title = command.trimmed().section('\n', 0, 0).simplified();
+    if (title.size() > 60)
+        title = title.left(59) + QChar(0x2026);
+    runBeside(
+        tr("Run %1").arg(title), {},
+        [program, args, cwd](Job &job) { return runProcess(program, args, cwd, job); },
+        [this, command](const CommandResult &result, const Job &job) {
+            if (job.cancelled) {
+                emit notice(tr("Stopped %1").arg(command.section('\n', 0, 0)));
+                return;
+            }
+            if (!result.started)
+                emit failed(tr("Couldn't run %1: %2").arg(command.section('\n', 0, 0), result.output));
+            else if (result.code != 0 && result.output.isEmpty())
+                emit failed(tr("%1 failed with code %2.").arg(command.section('\n', 0, 0)).arg(result.code));
+            else if (result.code != 0)
+                emit failed(tr("%1 failed: %2").arg(command.section('\n', 0, 0), result.output));
+        });
+}
+
+bool FileOps::isFolder(const QString &path) {
+    return QFileInfo(path).isDir();
+}
+
+QList<std::pair<QString, QString>> FileOps::bulkOrder(const QStringList &from, const QStringList &to) {
+    // yazi's way: a name nothing is renamed to goes first, then what that
+    // freed, so a chain (1->2, 2->3) runs from its end. A cycle (a swap)
+    // can't be ordered, and goes as it was written.
+    QHash<QString, qsizetype> orders;
+    QHash<QString, bool> incomes;
+    QHash<QString, QString> todo;
+    for (qsizetype i = 0; i < from.size(); ++i) {
+        orders.insert(from[i], i);
+        incomes.insert(from[i], false);
+        todo.insert(from[i], to[i]);
+    }
+    for (const QString &name : to)
+        if (incomes.contains(name))
+            incomes[name] = true;
+    QList<std::pair<QString, QString>> sorted;
+    while (!todo.isEmpty()) {
+        QStringList outcomes;
+        for (auto it = incomes.cbegin(); it != incomes.cend(); ++it)
+            if (!it.value())
+                outcomes << it.key();
+        std::sort(outcomes.begin(), outcomes.end(), [&](const QString &a, const QString &b) { return orders[a] > orders[b]; });
+        if (outcomes.isEmpty()) {
+            QStringList remain = todo.keys();
+            std::sort(remain.begin(), remain.end(), [&](const QString &a, const QString &b) { return orders[a] < orders[b]; });
+            std::reverse(sorted.begin(), sorted.end());
+            for (const QString &name : remain)
+                sorted << std::pair{name, todo[name]};
+            return sorted;
+        }
+        for (const QString &name : outcomes) {
+            const QString target = todo.take(name);
+            incomes.remove(name);
+            if (incomes.contains(target))
+                incomes[target] = false;
+            sorted << std::pair{name, target};
+        }
+    }
+    std::reverse(sorted.begin(), sorted.end());
+    return sorted;
+}
+
+namespace {
+// The folder every path is in, or in a folder of: yazi's max_common_root.
+QString commonFolder(const QStringList &paths) {
+    QString root = QFileInfo(paths.first()).absolutePath();
+    for (const QString &path : paths)
+        while (root != "/" && path != root && !path.startsWith(root + '/'))
+            root = QFileInfo(root).absolutePath();
+    return root;
+}
+
+// What an editor made of a text: its lines, without the one a final newline
+// ends.
+QStringList linesOf(const QString &text) {
+    QStringList lines = text.split('\n');
+    if (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
+    for (QString &line : lines)
+        if (line.endsWith('\r'))
+            line.chop(1);
+    return lines;
+}
+} // namespace
+
+// Has `then` read what `initial` became in $EDITOR, which Omarchy sets to a
+// launcher that waits for the editor it's set up with, in the terminal it's
+// set up with.
+void FileOps::editInTerminal(const QString &title, const QString &initial, const QString &folder,
+                             std::function<void(const QStringList &)> then) {
+    if (QStandardPaths::findExecutable(terminalProgram).isEmpty()) {
+        emit failed(tr("Running this needs a terminal: install the xdg-terminal-exec package."));
+        return;
+    }
+    auto file = std::make_shared<QTemporaryFile>(QDir::temp().filePath(QStringLiteral("tiroir-bulk-XXXXXX.txt")));
+    if (!file->open() || file->write(initial.toUtf8()) < 0) {
+        emit failed(tr("Couldn't write a file to edit in: %1").arg(file->errorString()));
+        return;
+    }
+    file->close();
+    const QString path = file->fileName(), sentinel = path + ".done";
+    // The editor's own exit code goes in the sentinel, and a window closed
+    // under it counts as a stop.
+    const QString script = QStringLiteral("trap 'echo 1 >\"$2\"; exit 1' HUP TERM; ${EDITOR:-vi} \"$1\"; echo $? >\"$2\"");
+    const QStringList args{"sh", "-c", script, "sh", path, sentinel};
+    const QString program = terminalProgram;
+    runBeside(
+        title, {},
+        [program, args, folder, sentinel](Job &job) { return runProcess(program, args, folder, job, sentinel); },
+        [this, file, path, sentinel, then = std::move(then)](const CommandResult &result, const Job &job) {
+            QFile::remove(sentinel);
+            if (job.cancelled) {
+                emit notice(tr("Stopped; nothing was changed."));
+                return;
+            }
+            if (!result.started) {
+                emit failed(tr("Couldn't run the editor: %1").arg(result.output));
+                return;
+            }
+            if (result.code != 0) {
+                emit failed(result.output.isEmpty() ? tr("The editor stopped with code %1; nothing was changed.").arg(result.code)
+                                                    : tr("The editor stopped: %1").arg(result.output));
+                return;
+            }
+            QFile edited(path);
+            if (!edited.open(QIODevice::ReadOnly)) {
+                emit failed(tr("Couldn't read back what was edited: %1").arg(edited.errorString()));
+                return;
+            }
+            then(linesOf(QString::fromUtf8(edited.readAll())));
+        });
+}
+
+void FileOps::bulkRename(const QStringList &selected) {
+    const QStringList paths = cleanPaths(selected);
+    if (paths.isEmpty())
+        return;
+    const QString root = commonFolder(paths);
+    QStringList old;
+    for (const QString &path : paths)
+        old << path.mid(root == "/" ? 1 : root.size() + 1);
+    editInTerminal(tr("Edit %Ln names", "", int(old.size())), old.join('\n') + '\n', root, [this, root, old](const QStringList &lines) {
+        // One line to each name, as it was: more can't be told from a
+        // line that was meant to be left.
+        if (lines.size() < old.size()) {
+            emit failed(tr("The new names (%1) are fewer than the old ones (%2); nothing was renamed.").arg(lines.size()).arg(old.size()));
+            return;
+        }
+        QStringList from, to;
+        for (qsizetype i = 0; i < old.size(); ++i)
+            if (lines[i] != old[i]) {
+                from << old[i];
+                to << lines[i];
+            }
+        if (from.isEmpty()) {
+            emit notice(tr("No name was changed."));
+            return;
+        }
+        QStringList shown;
+        QVariantList pairs;
+        for (const auto &[before, after] : bulkOrder(from, to)) {
+            shown << tr("%1 → %2").arg(before, after);
+            pairs << QVariantMap{{"from", QDir::cleanPath(root + '/' + before)},
+                                 {"to", after.isEmpty() ? QString() : QDir::cleanPath(root + '/' + after)},
+                                 {"name", after}};
+        }
+        emit bulkAsk(tr("Rename %Ln items?", "", int(pairs.size())), shown, {{"kind", "rename"}, {"folder", root}, {"pairs", pairs}});
+    });
+}
+
+void FileOps::bulkCreate(const QString &folder) {
+    if (!QFileInfo(folder).isDir() || inTrash(folder)) {
+        emit failed(tr("Files can't be made here."));
+        return;
+    }
+    editInTerminal(tr("Name the new files"), {}, folder, [this, folder](const QStringList &lines) {
+        QStringList shown;
+        QVariantList entries;
+        for (const QString &line : lines) {
+            if (line.isEmpty() || line == "/")
+                continue;
+            const bool dir = line.endsWith('/');
+            shown << line;
+            entries << QVariantMap{{"name", line}, {"dir", dir}, {"path", QDir::cleanPath(folder + '/' + line)}};
+        }
+        if (entries.isEmpty())
+            return;
+        emit bulkAsk(tr("Create %Ln items?", "", int(entries.size())), shown, {{"kind", "create"}, {"folder", folder}, {"entries", entries}});
+    });
+}
+
+namespace {
+struct BulkResult {
+    QList<FileOps::Step> steps;
+    QStringList failures;
+    QString last;
+};
+
+// The folders a path needs that aren't there yet, outermost first, inside
+// `folder`.
+QStringList missingFolders(const QString &folder, const QString &path) {
+    QStringList missing;
+    for (QString up = QFileInfo(path).absolutePath(); up.startsWith(folder + '/') && !QFileInfo::exists(up);
+         up = QFileInfo(up).absolutePath())
+        missing.prepend(up);
+    return missing;
+}
+} // namespace
+
+void FileOps::applyBulk(const QVariantMap &plan) {
+    const QString kind = plan.value("kind").toString(), folder = plan.value("folder").toString();
+    const QVariantList items = plan.value(kind == "rename" ? "pairs" : "entries").toList();
+    if (items.isEmpty())
+        return;
+    const bool renaming = kind == "rename";
+    runBeside(
+        renaming ? tr("Rename %Ln items", "", int(items.size())) : tr("Create %Ln items", "", int(items.size())), {},
+        [renaming, folder, items](Job &job) {
+            BulkResult result;
+            job.total = int(items.size());
+            for (const QVariant &item : items) {
+                if (job.cancelled)
+                    break;
+                const QVariantMap entry = item.toMap();
+                ++job.done;
+                if (renaming) {
+                    const QString from = entry.value("from").toString(), to = entry.value("to").toString(),
+                                  name = entry.value("name").toString();
+                    if (to.isEmpty() || name.startsWith('/') || !to.startsWith(folder + '/')) {
+                        result.failures << tr("%1: the new name has to be a name inside %2.").arg(QFileInfo(from).fileName(), folder);
+                    } else if (taken(to) && !sameItem(from, to)) {
+                        result.failures << tr("%1 → %2: %3 already exists.").arg(QFileInfo(from).fileName(), name, name);
+                    } else if (!QDir().mkpath(QFileInfo(to).absolutePath()) || !QFile::rename(from, to)) {
+                        result.failures << tr("Couldn't rename %1 to %2.").arg(QFileInfo(from).fileName(), name);
+                    } else {
+                        result.steps << identified({false, to, from});
+                        result.last = to;
+                    }
+                    continue;
+                }
+                const QString path = entry.value("path").toString(), name = entry.value("name").toString();
+                // Never outside the folder it was asked in, nor over a name that's taken.
+                if (name.startsWith('/') || !path.startsWith(folder + '/')) {
+                    result.failures << tr("%1: a name has to stay inside this folder.").arg(name);
+                    continue;
+                }
+                if (taken(path)) {
+                    result.failures << tr("%1 already exists here.").arg(name);
+                    continue;
+                }
+                const QStringList made = missingFolders(folder, entry.value("dir").toBool() ? path + "/x" : path);
+                if (!QDir().mkpath(entry.value("dir").toBool() ? path : QFileInfo(path).absolutePath())) {
+                    result.failures << tr("Couldn't create %1.").arg(name);
+                    continue;
+                }
+                for (const QString &parent : made)
+                    result.steps << identified({true, parent, {}});
+                if (!entry.value("dir").toBool()) {
+                    QFile file(path);
+                    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                        result.failures << tr("Couldn't create %1.").arg(name);
+                        continue;
+                    }
+                    file.close();
+                    result.steps << identified({true, path, {}});
+                }
+                result.last = path;
+            }
+            return result;
+        },
+        [this, renaming](const BulkResult &result, const Job &) {
+            for (const QString &failure : result.failures)
+                emit failed(failure);
+            if (result.steps.isEmpty())
+                return;
+            const QString first = QFileInfo(result.steps.first().path).fileName();
+            // Undoing flips the steps from the last, so a folder made for a
+            // file goes after it.
+            remember({renaming ? Renaming : MakingFile, first, int(result.steps.size()), result.steps});
+            if (renaming)
+                for (const Step &step : result.steps)
+                    emit renamed(step.other, step.path);
+            emit done(QFileInfo(result.last).absolutePath(), QFileInfo(result.last).fileName());
+        });
+}
+
 QVariantMap FileOps::driveAt(const QString &root) const {
     for (const Disk &disk : Disks::instance()->list())
         if (disk.mounts.contains(root) && Disks::fit(disk, 0) == Disks::Fits)

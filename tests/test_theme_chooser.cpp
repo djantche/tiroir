@@ -2431,6 +2431,7 @@ private slots:
                     property int cutCount: 0
                     property var clash: ({ name: "report.pdf", folder: "Documents", merge: false, others: 5 })
                     signal renamed(string from, string to)
+                    signal bulkAsk(string heading, var lines, var plan)
                     signal done(string folder, string name)
                     signal failed(string message)
                     signal asked()

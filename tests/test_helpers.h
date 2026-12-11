@@ -37,6 +37,7 @@
 #include "inputmode.h"
 #include "keyengine.h"
 #include "jumper.h"
+#include "shellcommand.h"
 #include "tasks.h"
 #include "yaziconfig.h"
 #include "kineticscroll.h"
@@ -703,6 +704,7 @@ protected slots:
         YaziConfig::registerQml();
         Tasks::registerQml();
         Jumper::registerQml();
+        ShellCommand::registerQml();
         // Capture host state once and isolate XDG_CONFIG_HOME before any test
         // can construct Theme, Translator, or QSettings.
         initialXdgConfigHome = qgetenv("XDG_CONFIG_HOME");

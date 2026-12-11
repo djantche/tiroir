@@ -34,9 +34,12 @@ QString Windows::startPath(const QString &arg, QString *select) {
 
 Windows::Windows(QQmlEngine *engine, Plugins *plugins, Places *places, QObject *parent)
     : QObject(parent), m_engine(engine), m_plugins(plugins), m_places(places),
-      m_component((initQmlCache(), engine), QUrl("qrc:/TiroirUI/Main.qml")) {
+      m_component((initQmlCache(), engine), QUrl("qrc:/TiroirUI/Main.qml")),
+      m_tabComponent(engine, QUrl("qrc:/TiroirUI/FolderPane.qml")) {
     // Only a file chooser's windows have one.
     engine->rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+    // For the window to open and close its tabs.
+    engine->rootContext()->setContextProperty("windows", this);
 }
 
 Windows::~Windows() {
@@ -51,13 +54,16 @@ Windows::~Windows() {
     }
     const QList<Window> open = std::exchange(m_windows, {});
     for (const Window &w : open) {
+        for (const Pane &tab : w.tabs)
+            delete tab.item.data();
         if (w.main.item)
             w.main.item->disconnect(this);
         delete w.main.item.data();
     }
 }
 
-Windows::Pane Windows::makePane(QQmlComponent &component, QQmlContext *parent, QObject *chooser) {
+Windows::Pane Windows::makePane(QQmlComponent &component, QQmlContext *parent, QObject *chooser,
+                                QQuickItem *parentItem) {
     // A context per pane overrides `backend` and `fileOps`; everything else
     // comes from the contexts above it, shared.
     Pane pane;
@@ -74,7 +80,16 @@ Windows::Pane Windows::makePane(QQmlComponent &component, QQmlContext *parent, Q
         pane.context->setContextProperty("chooser", chooser);
         pane.backend->setChoosing(true);
     }
-    pane.item = component.create(pane.context);
+    // A tab is put in its window before it completes, so that it knows the
+    // window from the start.
+    pane.item = component.beginCreate(pane.context);
+    if (auto *item = qobject_cast<QQuickItem *>(pane.item.data()); item && parentItem) {
+        item->setParent(parentItem);
+        item->setParentItem(parentItem);
+        QQmlEngine::setObjectOwnership(item, QQmlEngine::CppOwnership);
+    }
+    if (pane.item)
+        component.completeCreate();
     if (!pane.item) {
         qWarning().noquote() << component.errorString();
         release(pane);
@@ -93,7 +108,7 @@ Backend *Windows::open(const QString &folder, const QString &select, QObject *ch
     }
     if (!parentWindow.isEmpty())
         ForeignParent::attach(window, parentWindow);
-    m_windows.prepend(Window{main});
+    m_windows.prepend(Window{main, {}});
     connect(window, &QQuickWindow::closing, this, [this, window] { close(window); });
 
     if (select.isEmpty()) {
@@ -106,6 +121,36 @@ Backend *Windows::open(const QString &folder, const QString &select, QObject *ch
     return main.backend;
 }
 
+QQuickItem *Windows::newTab(QQuickWindow *window, QQuickItem *parent) {
+    for (Window &w : m_windows) {
+        if (w.main.item != window)
+            continue;
+        Pane tab = makePane(m_tabComponent, m_engine->rootContext(), nullptr, parent);
+        auto *item = qobject_cast<QQuickItem *>(tab.item.data());
+        if (!item) {
+            release(tab);
+            return nullptr;
+        }
+        w.tabs.append(tab);
+        return item;
+    }
+    return nullptr;
+}
+
+void Windows::closeTab(QQuickWindow *window, QQuickItem *tab) {
+    for (Window &w : m_windows) {
+        if (w.main.item != window)
+            continue;
+        for (int i = 0; i < w.tabs.size(); ++i) {
+            if (w.tabs[i].item != tab)
+                continue;
+            Pane closed = w.tabs.takeAt(i);
+            release(closed);
+            return;
+        }
+    }
+}
+
 Backend *Windows::latest() const {
     return m_windows.isEmpty() ? nullptr : m_windows.first().main.backend;
 }
@@ -116,6 +161,8 @@ void Windows::close(QObject *window) {
             continue;
         Window w = m_windows.takeAt(i);
         // Releasing a backend also closes its preview, if one is open.
+        for (Pane &tab : w.tabs)
+            release(tab);
         release(w.main);
         return;
     }

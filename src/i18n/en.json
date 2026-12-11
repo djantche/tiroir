@@ -17,6 +17,8 @@
   "%1 couldn't be started: %2": "%1 couldn't be started: %2",
   "%1 crashed.": "%1 crashed.",
   "%1 doesn't exist.": "%1 doesn't exist.",
+  "%1 failed with code %2.": "%1 failed with code %2.",
+  "%1 failed: %2": "%1 failed: %2",
   "%1 free": "%1 free",
   "%1 has no record of where it came from.": "%1 has no record of where it came from.",
   "%1 is already there": "%1 is already there",
@@ -33,8 +35,12 @@
   "%1 will be deleted permanently. This can't be undone.": "%1 will be deleted permanently. This can't be undone.",
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
+  "%1 → %2": "%1 → %2",
+  "%1 → %2: %3 already exists.": "%1 → %2: %3 already exists.",
   "%1/s": "%1/s",
   "%1: %2": "%1: %2",
+  "%1: a name has to stay inside this folder.": "%1: a name has to stay inside this folder.",
+  "%1: the new name has to be a name inside %2.": "%1: the new name has to be a name inside %2.",
   "%1:%2 left": "%1:%2 left",
   "%Ln copied": {
     "one": "%Ln copied",
@@ -72,6 +78,9 @@
     "one": "%Ln task",
     "other": "%Ln tasks"
   },
+  "A command runs in a folder: this isn't one.": "A command runs in a folder: this isn't one.",
+  "A command, with %s for the selected files": "A command, with %s for the selected files",
+  "A file dialog has no tabs.": "A file dialog has no tabs.",
   "A folder here is already called %1.": "A folder here is already called %1.",
   "A folder, or a server's address like sftp://host/": "A folder, or a server's address like sftp://host/",
   "A name can't contain \"/\".": "A name can't contain \"/\".",
@@ -181,16 +190,30 @@
   "Couldn't open this PDF: %1": "Couldn't open this PDF: %1",
   "Couldn't play this file: %1": "Couldn't play this file: %1",
   "Couldn't read %1.": "Couldn't read %1.",
+  "Couldn't read back what was edited: %1": "Couldn't read back what was edited: %1",
   "Couldn't read this picture.": "Couldn't read this picture.",
   "Couldn't recreate %1.": "Couldn't recreate %1.",
   "Couldn't remove %1.": "Couldn't remove %1.",
+  "Couldn't rename %1 to %2.": "Couldn't rename %1 to %2.",
   "Couldn't rename %1.": "Couldn't rename %1.",
+  "Couldn't run %1": "Couldn't run %1",
+  "Couldn't run %1: %2": "Couldn't run %1: %2",
+  "Couldn't run the editor: %1": "Couldn't run the editor: %1",
   "Couldn't save the hidden folders to %1.": "Couldn't save the hidden folders to %1.",
   "Couldn't save the pin order to %1.": "Couldn't save the pin order to %1.",
   "Couldn't save the pin to %1.": "Couldn't save the pin to %1.",
   "Couldn't start a terminal: xdg-terminal-exec isn't installed.": "Couldn't start a terminal: xdg-terminal-exec isn't installed.",
   "Couldn't unmount %1: %2": "Couldn't unmount %1: %2",
+  "Couldn't write a file to edit in: %1": "Couldn't write a file to edit in: %1",
   "Create": "Create",
+  "Create %Ln items": {
+    "one": "Create %Ln item",
+    "other": "Create %Ln items"
+  },
+  "Create %Ln items?": {
+    "one": "Create %Ln item?",
+    "other": "Create %Ln items?"
+  },
   "Created": "Created",
   "Cut": "Cut",
   "Delete": "Delete",
@@ -221,6 +244,10 @@
   "Duplicate": "Duplicate",
   "Duplicating %1: %2 of %3…": "Duplicating %1: %2 of %3…",
   "Duplicating %1…": "Duplicating %1…",
+  "Edit %Ln names": {
+    "one": "Edit %Ln name",
+    "other": "Edit %Ln names"
+  },
   "Eject": "Eject",
   "Emptied the trash: %Ln items deleted.": {
     "one": "Emptied the trash: %Ln item deleted.",
@@ -287,6 +314,7 @@
   "Hide": "Hide",
   "Hide Hidden Files": "Hide Hidden Files",
   "Home": "Home",
+  "In %1": "In %1",
   "In the grid: the tile left, below, above, right": "In the grid: the tile left, below, above, right",
   "In the list: close or open a folder in place": "In the list: close or open a folder in place",
   "Inside files in %1 and below": "Inside files in %1 and below",
@@ -300,6 +328,7 @@
   "Keyboard shortcuts": "Keyboard shortcuts",
   "Kind": "Kind",
   "Leave the password out of the address; enter it when asked to sign in.": "Leave the password out of the address; enter it when asked to sign in.",
+  "Left empty, the folder's name": "Left empty, the folder's name",
   "Letters of the folder": "Letters of the folder",
   "Letters of the name or the path": "Letters of the name or the path",
   "Link %Ln items": {
@@ -353,6 +382,8 @@
   },
   "Moving around": "Moving around",
   "Name": "Name",
+  "Name the new files": "Name the new files",
+  "Name this tab": "Name this tab",
   "New Folder": "New Folder",
   "New folder": "New folder",
   "New window": "New window",
@@ -364,7 +395,9 @@
   "No app is set up to open %1.": "No app is set up to open %1.",
   "No applications found.": "No applications found.",
   "No matches": "No matches",
+  "No more than %1 tabs at once.": "No more than %1 tabs at once.",
   "No name here holds %1": "No name here holds %1",
+  "No name was changed.": "No name was changed.",
   "No preview for this type. Press ⏎ to open it.": "No preview for this type. Press ⏎ to open it.",
   "Nothing is running": "Nothing is running",
   "Nothing is yanked to link to.": "Nothing is yanked to link to.",
@@ -436,6 +469,14 @@
   "Remember the password in the keyring": "Remember the password in the keyring",
   "Remove from the sidebar": "Remove from the sidebar",
   "Rename": "Rename",
+  "Rename %Ln items": {
+    "one": "Rename %Ln item",
+    "other": "Rename %Ln items"
+  },
+  "Rename %Ln items?": {
+    "one": "Rename %Ln item?",
+    "other": "Rename %Ln items?"
+  },
   "Rename…": "Rename…",
   "Replace": "Replace",
   "Replace %1?": "Replace %1?",
@@ -464,6 +505,12 @@
     "one": "Restoring %Ln item…",
     "other": "Restoring %Ln items…"
   },
+  "Run": "Run",
+  "Run %1": "Run %1",
+  "Run a command": "Run a command",
+  "Run a command in a terminal": "Run a command in a terminal",
+  "Running this needs a terminal: install the xdg-terminal-exec package.": "Running this needs a terminal: install the xdg-terminal-exec package.",
+  "Runs: %1": "Runs: %1",
   "Save": "Save",
   "Scroll a page": "Scroll a page",
   "Scroll, or the file above / below": "Scroll, or the file above / below",
@@ -502,6 +549,7 @@
   "Sorted by kind": "Sorted by kind",
   "Sorted by name": "Sorted by name",
   "Sorted by name, Z to A": "Sorted by name, Z to A",
+  "Stopped %1": "Stopped %1",
   "Stopped after %L1 of %Ln items.": {
     "one": "Stopped after %L1 of %Ln item.",
     "other": "Stopped after %L1 of %Ln items."
@@ -515,6 +563,7 @@
   "Stopped extracting; nothing was extracted.": "Stopped extracting; nothing was extracted.",
   "Stopped extracting; only part was extracted.": "Stopped extracting; only part was extracted.",
   "Stopped partway: part of %1 is restored, to %2.": "Stopped partway: part of %1 is restored, to %2.",
+  "Stopped; nothing was changed.": "Stopped; nothing was changed.",
   "Target": "Target",
   "Task manager": "Task manager",
   "Tasks": "Tasks",
@@ -523,6 +572,9 @@
   "The drive is gone.": "The drive is gone.",
   "The drive stopped taking data (%1).": "The drive stopped taking data (%1).",
   "The drive was changed or removed.": "The drive was changed or removed.",
+  "The editor stopped with code %1; nothing was changed.": "The editor stopped with code %1; nothing was changed.",
+  "The editor stopped: %1": "The editor stopped: %1",
+  "The new names (%1) are fewer than the old ones (%2); nothing was renamed.": "The new names (%1) are fewer than the old ones (%2); nothing was renamed.",
   "The next / previous name found": "The next / previous name found",
   "The preview closed unexpectedly on %1.": "The preview closed unexpectedly on %1.",
   "There's nothing in %1 to extract.": "There's nothing in %1 to extract.",
@@ -605,5 +657,9 @@
   "unsupported security scheme": "unsupported security scheme",
   "yazi's keys": "yazi's keys",
   "yazi's three columns": "yazi's three columns",
-  "“%1” already exists in %2.": "“%1” already exists in %2."
+  "“%1” already exists in %2.": "“%1” already exists in %2.",
+  "…and %Ln more": {
+    "one": "…and %Ln more",
+    "other": "…and %Ln more"
+  }
 }

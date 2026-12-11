@@ -45,6 +45,11 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | / / ?, n / N | Find a name here as you type, down or up, then the next or previous one (a capital minds case) |
 | z / Z | Jump to a file or folder below (fd) / to a folder you've been to (zoxide), picked as you type |
 | g t | The trash |
+| t t, 1 to 9, [ / ] | A new tab on this folder; go to a tab by its number, or the previous / next one |
+| { / }, t r, Ctrl+W | Move the tab, name it, close it (the last one closes the window) |
+| ; / : | Run a shell command (: in a terminal) on the selected files, written as `%s`, `%h`, `%d`, after showing what it will run; its failure stays in the task manager |
+| o, ⏎ / O | Open the selected files with their default app, or with your own `[open]` rules from `yazi.toml` / choose the app |
+| r with 2 or more selected, A | Edit all the names (or write new ones, a trailing `/` for a folder) in $EDITOR in your terminal, then confirm the list; one undo |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
 | Ctrl+H / Ctrl+L | To the sidebar / back to the files (in the sidebar: j / k, gg / G, l, o or ⏎ opens, h or Esc goes back) |

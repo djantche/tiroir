@@ -101,9 +101,11 @@ Row {
         glyphSize: 13
         implicitWidth: buttons.buttonSize
         implicitHeight: buttons.buttonSize
-        glyph: buttons.pane.viewMode
+        glyph: buttons.pane?.viewMode ?? ""
         // Names what a click does, like the buttons beside it.
-        text: buttons.pane.viewMode === "trio" ? qsTr("Show as columns")
+        // The pane goes before the sidebar does when the window closes.
+        text: !buttons.pane ? ""
+            : buttons.pane.viewMode === "trio" ? qsTr("Show as columns")
             : buttons.pane.viewMode === "columns" ? qsTr("Show as list")
             : buttons.pane.viewMode === "list" ? qsTr("Show as grid")
             : qsTr("Show as yazi's three columns")
@@ -116,8 +118,8 @@ Row {
         implicitWidth: buttons.buttonSize
         implicitHeight: buttons.buttonSize
         // Shows the order in use, and says it on hover.
-        glyph: buttons.pane.currentSort.glyph
-        text: buttons.pane.currentSort.tip
+        glyph: buttons.pane?.currentSort.glyph ?? ""
+        text: buttons.pane?.currentSort.tip ?? ""
         active: !!sortMenuLoader.item && sortMenuLoader.item.visible
         // A second click closes it.
         onClicked: {

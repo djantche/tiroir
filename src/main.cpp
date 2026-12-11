@@ -26,6 +26,7 @@
 #include "inputmode.h"
 #include "keyengine.h"
 #include "jumper.h"
+#include "shellcommand.h"
 #include "tasks.h"
 #include "yaziconfig.h"
 #include "kineticscroll.h"
@@ -222,6 +223,7 @@ static void setUp(QGuiApplication &app) {
     YaziConfig::registerQml();
     Tasks::registerQml();
     Jumper::registerQml();
+    ShellCommand::registerQml();
 }
 
 // `tiroir preview [--hidden] [--folders-first] [--sort name|kind|modified|oldest|size] [--follow] FILE`:

@@ -4832,6 +4832,7 @@ private slots:
                 function requestActivate() {}
                 property QtObject fileOps: QtObject {
                     signal renamed(string from, string to)
+                    signal bulkAsk(string heading, var lines, var plan)
                     signal done(string folder, string name)
                     signal failed(string message)
                     signal asked()

@@ -1,5 +1,7 @@
 #include "test_helpers.h"
 #include "jumper.h"
+#include "shellcommand.h"
+#include <QScopeGuard>
 #include <QProcess>
 
 #include <QClipboard>
@@ -321,9 +323,9 @@ keymap = [ { on = "x", run = "quit" } ]
         // What Tiroir doesn't do yet is said, not ignored.
         auto *said = f.pane->findChild<QQuickItem *>(QStringLiteral("sortSaid"));
         QVERIFY(said);
-        typeText(f.window, "tt");
+        typeText(f.window, "J");
         QTRY_VERIFY(said->isVisible());
-        QVERIFY(said->property("text").toString().contains("tab_create"));
+        QVERIFY(said->property("text").toString().contains("seek"));
 
         // ~ opens the help, and while it's up the keys are its own.
         const int before = cursor();
@@ -758,6 +760,400 @@ keymap = [ { on = "x", run = "quit" } ]
         QTRY_VERIFY(f.pane->property("keys").toBool());
         typeText(f.window, "gt");
         QTRY_COMPARE(f.backend->path(), QDir::cleanPath(FileOps::homeTrash() + "/files"));
+    }
+
+    void tabsKeepTheirOwnFolderCursorAndView()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        write(dir.filePath("sub/inside.txt"), "i");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 3);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        const auto active = [&] { return f.window->property("activePane").value<QQuickItem *>(); };
+        const auto index = [&] { return f.window->property("tabIndex").toInt(); };
+        const auto count = [&] { return f.window->property("tabs").value<QJSValue>().property("length").toInt(); };
+        const auto backendOf = [](QQuickItem *pane) { return pane->property("paneBackend").value<Backend *>(); };
+        const auto cursorOn = [&](QQuickItem *pane) {
+            return backendOf(pane)->folder()->get(pane->property("currentIndex").toInt()).value("name").toString();
+        };
+        QQuickItem *first = f.pane;
+        typeText(f.window, "ggj");
+        QTRY_COMPARE(cursorOn(first), QString("b.txt"));
+
+        // t t: another tab on this folder, the cursor on the same item.
+        typeText(f.window, "tt");
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(index(), 1);
+        QQuickItem *second = active();
+        QVERIFY(second != first);
+        QVERIFY(!first->isVisible());
+        QTRY_COMPARE(backendOf(second)->path(), dir.path());
+        QTRY_COMPARE(cursorOn(second), QString("b.txt"));
+        QTRY_VERIFY(second->property("keys").toBool());
+
+        // The strip shows with two tabs, naming each by its folder.
+        const auto label = [&](const QString &text) {
+            return findVisibleItem(f.window->contentItem(), [&](QQuickItem *item) {
+                return item->objectName() == "tabLabel" && item->property("text").toString() == text;
+            });
+        };
+        const QString folder = backendOf(first)->title();
+        QTRY_VERIFY(label("2  " + folder));
+
+        // Each goes its own way, with its own view.
+        typeText(f.window, "G");
+        typeText(f.window, "o");
+        QTRY_COMPARE(backendOf(second)->path(), dir.filePath("sub"));
+        QCOMPARE(backendOf(first)->path(), dir.path());
+        QTest::keyClick(f.window, Qt::Key_3, Qt::ControlModifier);
+        QTRY_COMPARE(second->property("viewMode").toString(), QString("grid"));
+        QCOMPARE(first->property("viewMode").toString(), QString("list"));
+
+        // 1 to 9, [ and ] go between them, and the cursor stays where it was.
+        typeText(f.window, "1");
+        QTRY_COMPARE(active(), first);
+        QTRY_VERIFY(first->property("keys").toBool());
+        QCOMPARE(cursorOn(first), QString("b.txt"));
+        typeText(f.window, "]");
+        QTRY_COMPARE(active(), second);
+        typeText(f.window, "]");
+        QTRY_COMPARE(active(), first);
+        typeText(f.window, "[");
+        QTRY_COMPARE(active(), second);
+
+        // { and } move the tab shown, stopping at the ends.
+        typeText(f.window, "{");
+        QTRY_COMPARE(index(), 0);
+        typeText(f.window, "{");
+        QCOMPARE(index(), 0);
+        typeText(f.window, "}");
+        QTRY_COMPARE(index(), 1);
+
+        // t r names it.
+        typeText(f.window, "tr");
+        QTRY_VERIFY(second->property("asking").toBool());
+        typeText(f.window, "work");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(second->property("tabName").toString(), QString("work"));
+        QTRY_VERIFY(label("2  work"));
+        QTRY_VERIFY(second->property("keys").toBool());
+
+        // Ctrl+W closes it; with one tab the strip goes.
+        QPointer<QQuickItem> closed = second;
+        QTest::keyClick(f.window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_COMPARE(count(), 1);
+        QCOMPARE(active(), first);
+        QTRY_VERIFY(!closed);
+        QVERIFY(!label("1  " + folder));
+        QTRY_VERIFY(first->property("keys").toBool());
+
+        // The first tab closes like any other.
+        typeText(f.window, "tt");
+        QTRY_COMPARE(count(), 2);
+        second = active();
+        QTRY_VERIFY(second->property("keys").toBool());
+        typeText(f.window, "1");
+        QTRY_COMPARE(active(), first);
+        QPointer<QQuickItem> wasFirst = first;
+        QTest::keyClick(f.window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(!wasFirst);
+        QCOMPARE(count(), 1);
+        QCOMPARE(active(), second);
+        QTRY_VERIFY(second->property("keys").toBool());
+        typeText(f.window, "gg");
+        QTRY_COMPARE(cursorOn(second), QString("a.txt"));
+
+        // Nine at most.
+        for (int i = 0; i < 9; ++i) {
+            typeText(f.window, "tt");
+            QTRY_VERIFY(active()->property("keys").toBool());
+        }
+        QCOMPARE(count(), 9);
+
+        // The last tab's Ctrl+W closes the window.
+        for (int i = 0; i < 8; ++i) {
+            QTest::keyClick(f.window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(active()->property("keys").toBool());
+        }
+        QCOMPARE(count(), 1);
+        QTest::keyClick(f.window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(!f.window);
+    }
+
+    void keysTypedStraightAfterANewTabAreNotLost()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("trio"), QSize(1100, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        // No waiting between keys: a lost first key of a sequence would
+        // leave its second to act alone.
+        const auto count = [&] { return f.window->property("tabs").value<QJSValue>().property("length").toInt(); };
+        typeText(f.window, "tttt");
+        QCOMPARE(count(), 3);
+
+        // Nor between the two keys of a sequence, a moment apart, while a
+        // new tab is still settling in.
+        for (const char *key : {"t", "t", "t", "t"}) {
+            typeText(f.window, QString::fromLatin1(key));
+            QTest::qWait(300);
+        }
+        QCOMPARE(count(), 5);
+    }
+
+    void aTabThatNeedsAnAnswerComesForward()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("sub/a.txt"), "other");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 2);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        const auto active = [&] { return f.window->property("activePane").value<QQuickItem *>(); };
+
+        typeText(f.window, "ggy");
+        typeText(f.window, "tt");
+        QTRY_VERIFY(active() != f.pane);
+        QTRY_VERIFY(active()->property("keys").toBool());
+
+        // The first tab, out of sight, meets a name already there.
+        auto *ops = f.pane->property("paneFileOps").value<FileOps *>();
+        ops->paste(dir.filePath("sub"));
+        QTRY_COMPARE(active(), f.pane);
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+    }
+
+    void shellSubstitutionsAreYazis()
+    {
+        const auto tab = [](const QStringList &selected, const QString &hovered) {
+            return QVariantMap{{"selected", selected}, {"hovered", hovered}};
+        };
+        const QVariantList tabs{tab({"/d/a b.txt", "/d/it's"}, "/d/it's"), tab({"/e/x"}, "/e/x")};
+        const auto splat = [&](const QString &run, int at = 0) { return ShellCommand::splat(run, tabs, at, {"/y/one", "/y/two"}); };
+
+        // Quoted for sh, one space between files.
+        QCOMPARE(splat("ls %s"), QString("ls '/d/a b.txt' '/d/it'\\''s'"));
+        QCOMPARE(splat("cp %s1 here"), QString("cp '/d/a b.txt' here"));
+        QCOMPARE(splat("echo %s2 %s9"), QString("echo '/d/it'\\''s' ''"));
+        QCOMPARE(splat("echo %h"), QString("echo '/d/it'\\''s'"));
+        QCOMPARE(splat("cd %d1"), QString("cd '/d'"));
+        QCOMPARE(splat("mv %y here"), QString("mv '/y/one' '/y/two' here"));
+        // The same letter, capital, and a literal percent sign.
+        QCOMPARE(splat("echo %S1"), QString("echo '/d/a b.txt'"));
+        QCOMPARE(splat("echo 100%% %z"), QString("echo 100% %z"));
+        // The next and previous tab's files, none where there's no such tab.
+        QCOMPARE(splat("echo %ts"), QString("echo '/e/x'"));
+        QCOMPARE(splat("echo %Ts", 1), QString("echo '/d/a b.txt' '/d/it'\\''s'"));
+        QCOMPARE(splat("echo %ts", 1), QString("echo "));
+        // A trailing percent sign is only that.
+        QCOMPARE(splat("echo 5%"), QString("echo 5%"));
+    }
+
+    void shellRunsWhatItShowsAndFailsWithWhatItSaid()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+
+        // A terminal that only runs what it's given, for the commands that
+        // want one.
+        const QString terminal = dir.filePath("terminal");
+        write(terminal, "#!/bin/sh\nexec \"$@\"\n");
+        QFile::setPermissions(terminal, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        const QString before = FileOps::terminalProgram;
+        FileOps::terminalProgram = terminal;
+        const auto restore = qScopeGuard([&] { FileOps::terminalProgram = before; });
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 3);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        const QString from = dir.path();
+
+        // ; asks first, showing the command as sh will read it.
+        typeText(f.window, "gg");
+        typeText(f.window, ";");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "cp %h %h.copy");
+        auto *shown = f.pane->findChild<QQuickItem *>(QStringLiteral("shellExpanded"));
+        QVERIFY(shown);
+        QTRY_VERIFY(shown->property("text").toString().contains("'" + from + "/a.txt'"));
+        QVERIFY(!QFile::exists(dir.filePath("a.txt.copy")));
+        // Escape runs nothing.
+        QTest::keyClick(f.window, Qt::Key_Escape);
+        QTRY_VERIFY(!f.pane->property("asking").toBool());
+        QVERIFY(!QFile::exists(dir.filePath("a.txt.copy")));
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // Enter runs it, in the folder, as a task.
+        typeText(f.window, ";");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "cp %h %h.copy");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(dir.filePath("a.txt.copy")));
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // A command that fails is kept in the task manager with what it said.
+        typeText(f.window, ";");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "echo no such luck >&2; exit 3");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(Tasks::instance()->failed() > 0);
+        bool said = false;
+        for (const QVariant &task : Tasks::instance()->list())
+            if (task.toMap().value("errors").toStringList().join(' ').contains("no such luck"))
+                said = true;
+        QVERIFY(said);
+
+        // : runs it in the terminal, and the task lasts as long as that does.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        typeText(f.window, ":");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "touch from-terminal");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(dir.filePath("from-terminal")));
+
+        // Without a terminal installed, it says so.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        FileOps::terminalProgram = QStringLiteral("tiroir-no-such-terminal");
+        typeText(f.window, ":");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "true");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(f.backend->message().contains("xdg-terminal-exec"));
+    }
+
+    void bulkRenameAndCreateAskThenDoItAsOneUndo()
+    {
+        QTemporaryDir dir, tools;
+        for (const char *name : {"a.txt", "b.txt", "c.txt"})
+            write(dir.filePath(name), name);
+
+        // A terminal that only runs what it's given, and editors that do what
+        // a person would in a few seconds.
+        const auto script = [&](const QString &name, const QString &body) {
+            const QString path = tools.filePath(name);
+            write(path, ("#!/bin/sh\n" + body + "\n").toUtf8());
+            QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+            return path;
+        };
+        const QString terminal = script("terminal", "exec \"$@\"");
+        const QString before = FileOps::terminalProgram;
+        const QByteArray editorBefore = qgetenv("EDITOR");
+        FileOps::terminalProgram = terminal;
+        const auto restore = qScopeGuard([&] {
+            FileOps::terminalProgram = before;
+            qputenv("EDITOR", editorBefore);
+        });
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(1100, 640), 3);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        auto *ops = f.pane->property("paneFileOps").value<FileOps *>();
+        QVERIFY(ops);
+        const auto exists = [&](const char *name) { return QFileInfo::exists(dir.filePath(name)); };
+
+        // With a, b and c selected, r edits the names, and says what it will
+        // do before it does it.
+        qputenv("EDITOR", script("rename-editor", "sed -i 's/^\\(.*\\)\\.txt$/new_\\1.md/' \"$1\"").toUtf8());
+        QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
+        typeText(f.window, "r");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        QVERIFY(exists("a.txt"));
+        // n leaves them as they were.
+        typeText(f.window, "n");
+        QTRY_VERIFY(!f.pane->property("asking").toBool());
+        QVERIFY(exists("a.txt") && !exists("new_a.md"));
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        typeText(f.window, "r");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "y");
+        QTRY_VERIFY(exists("new_a.md") && exists("new_b.md") && exists("new_c.md"));
+        QVERIFY(!exists("a.txt"));
+        // One undo puts all three back.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QTRY_COMPARE(ops->undoName(), QString("Undo Rename"));
+        ops->undo();
+        QTRY_VERIFY(exists("a.txt") && exists("b.txt") && exists("c.txt") && !exists("new_a.md"));
+        QTRY_VERIFY(ops->busy().isEmpty());
+
+        // An editor that leaves nothing changed renames nothing, and a name
+        // that's taken is said, not overwritten.
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        qputenv("EDITOR", script("clash-editor", "sed -i 's/^a\\.txt$/b.txt/' \"$1\"").toUtf8());
+        QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
+        typeText(f.window, "r");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        typeText(f.window, "y");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QTRY_VERIFY(Tasks::instance()->failed() > 0);
+        QCOMPARE(QFile(dir.filePath("b.txt")).size(), qint64(5));
+        QVERIFY(exists("a.txt"));
+
+        // A makes what's typed, folders for what ends with /, and what's in
+        // folders that aren't there yet.
+        qputenv("EDITOR", script("create-editor", "printf 'made.txt\\nsub/deep.txt\\nfolder/\\n' > \"$1\"").toUtf8());
+        typeText(f.window, "A");
+        QTRY_VERIFY(f.pane->property("asking").toBool());
+        QVERIFY(!exists("made.txt"));
+        typeText(f.window, "y");
+        QTRY_VERIFY(exists("made.txt") && exists("sub/deep.txt") && QFileInfo(dir.filePath("folder")).isDir());
+        // One undo for all of it. (Undoing a new file trashes it, which a
+        // folder under /tmp can't do, so it's named here and not run.)
+        QTRY_COMPARE(ops->undoName(), QString("Undo New File"));
+    }
+
+    void openRulesAreTheUsersAndTakeFilesTogetherOrOneByOne()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("yazi.toml"),
+              "[opener]\n"
+              "pics = [ { run = 'viewer %s', desc = 'Viewer', block = true } ]\n"
+              "each = [ { run = 'one %s1', for = 'linux' }, { run = 'win %s', for = 'windows' } ]\n"
+              "[open]\n"
+              "prepend_rules = [ { mime = '{image,video}/*', use = 'pics' } ]\n"
+              "append_rules = [ { url = '*.log', use = [ 'each' ] }, { url = '/srv/**', use = 'each' } ]\n");
+        write(dir.filePath("a.png"), QByteArray::fromHex("89504e470d0a1a0a"));
+        write(dir.filePath("b.log"), "log");
+        write(dir.filePath("c.txt"), "text");
+        YaziConfig config(dir.path());
+        QVERIFY2(config.error().isEmpty(), qPrintable(config.error()));
+
+        // The first rule that matches, by type or by name; what no rule names
+        // is the desktop's.
+        const QVariantList pictures = config.openersFor(dir.filePath("a.png"));
+        QCOMPARE(pictures.size(), 1);
+        QCOMPARE(pictures.first().toMap().value("run").toString(), QString("viewer %s"));
+        QCOMPARE(pictures.first().toMap().value("desc").toString(), QString("Viewer"));
+        QVERIFY(pictures.first().toMap().value("block").toBool());
+        // Another system's opener is left out.
+        const QVariantList logs = config.openersFor(dir.filePath("b.log"));
+        QCOMPARE(logs.size(), 1);
+        QCOMPARE(logs.first().toMap().value("run").toString(), QString("one %s1"));
+        QVERIFY(config.openersFor(dir.filePath("c.txt")).isEmpty());
+        QVERIFY(config.openersFor("/srv/a/b/c").size() == 1);
+
+        // A %s with no number is every file at once.
+        QVERIFY(ShellCommand::spread("viewer %s"));
+        QVERIFY(ShellCommand::spread("ls %d %ts"));
+        QVERIFY(!ShellCommand::spread("one %s1"));
+        QVERIFY(!ShellCommand::spread("echo %h 100%%"));
     }
 
     void yaziTomlIsReadOverThePreset()
