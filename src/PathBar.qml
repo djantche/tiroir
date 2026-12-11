@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Rectangle {
     id: bar
 
-    // Ctrl+L: the path as text to edit. Enter goes there (or connects to a
+    // Alt+D: the path as text to edit. Enter goes there (or connects to a
     // server's address), Escape cancels, Tab completes a folder name.
     property bool editing: false
     // Hide back/forward when a narrow pane at large text scale needs the room
@@ -311,7 +311,7 @@ Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 hoverEnabled: true
-                                // The folder you're in opens the path for typing, as Ctrl+L does.
+                                // The folder you're in opens the path for typing, as Alt+D does.
                                 cursorShape: crumb.last ? Qt.IBeamCursor : Qt.PointingHandCursor
                                 onClicked: crumb.last ? bar.editPath() : backend.navigate(crumb.modelData.path)
                             }

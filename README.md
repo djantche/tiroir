@@ -44,7 +44,8 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | f / s | Filter this folder / search here and below |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
-| Ctrl+L | Type a path |
+| Ctrl+H / Ctrl+L | To the sidebar / back to the files (in the sidebar: j / k, gg / G, l, o or ⏎ opens, h or Esc goes back) |
+| Alt+D | Type a path |
 | Ctrl+1 / 2 / 3, Ctrl+4 | Folio's columns, list or grid; yazi's three columns |
 | Ctrl+Shift+N, Ctrl+P, Ctrl+N | New folder, pin the folder, new window |
 | F6, Shift+F6 | Sidebar, files and details |

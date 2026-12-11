@@ -3437,8 +3437,8 @@ private slots:
         };
 
         // After entering an invalid path, the path bar stays open with no
-        // selection; pressing Ctrl+L selects all text so typing replaces it.
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        // selection; pressing Alt+D selects all text so typing replaces it.
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(pane->property("editingPath").toBool() && pathField());
         QCOMPARE(pathField()->property("selectedText").toString(), pathField()->property("text").toString());
 
@@ -3450,7 +3450,7 @@ private slots:
         QVERIFY(pane->property("editingPath").toBool());
         QCOMPARE(pathField()->property("selectedText").toString(), QString());
 
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QCoreApplication::processEvents();
         QVERIFY(pane->property("editingPath").toBool());
         QCOMPARE(pathField()->property("selectedText").toString(), bogus);
@@ -3464,7 +3464,7 @@ private slots:
 
         // 2) After Tab-completing in the open path bar, Alt+D / Ctrl+L selects
         // all text so typing a replacement path replaces instead of appending.
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(pane->property("editingPath").toBool() && pathField());
         type(dir.filePath("al"));
         QTest::keyClick(window, Qt::Key_Tab);
@@ -3487,7 +3487,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_S);
         QTRY_VERIFY(window->activeFocusItem() && !pane->property("editingPath").toBool());
         type("alpha");
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(pane->property("editingPath").toBool() && pathField());
         QCOMPARE(pathField()->property("selectedText").toString(), pathField()->property("text").toString());
         type(beta);
@@ -3510,7 +3510,7 @@ private slots:
         QTRY_VERIFY(pane->property("asking").toBool());
         QQuickItem *renameField = window->activeFocusItem();
         QVERIFY(renameField);
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QCoreApplication::processEvents();
         QVERIFY(!pane->property("editingPath").toBool());
         QCOMPARE(window->activeFocusItem(), renameField);
@@ -3520,7 +3520,7 @@ private slots:
         // 5) Ctrl+L does not fire while HelpOverlay (helpVisible) is open.
         window->setProperty("helpVisible", true);
         QTRY_VERIFY(window->property("helpVisible").toBool());
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QCoreApplication::processEvents();
         QVERIFY(!pane->property("editingPath").toBool());
         window->setProperty("helpVisible", false);
@@ -4560,7 +4560,7 @@ private slots:
                     QCOMPARE(ways, expected);
                     foundHomeEnd = true;
                 } else if (title == QStringLiteral("Moving around") && label == QStringLiteral("Type a path or a server's address")) {
-                    const QVariantList expected{QVariantList{"Ctrl", "L"}, QVariantList{"Alt", "D"}};
+                    const QVariantList expected{QVariantList{"Alt", "D"}};
                     QCOMPARE(ways, expected);
                     foundAltD = true;
                 } else if (title == QStringLiteral("View") && label == QStringLiteral("Next or previous sort order")) {
@@ -5647,7 +5647,7 @@ private slots:
         QCOMPARE(viewBtn->property("glyph").toString(), QStringLiteral("columns"));
 
         // Ctrl+2 still works while editing the path bar (viewKeys: active && !modalOpen).
-        QTest::keyClick(f.window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(f.pane->property("editingPath").toBool());
         QTest::keyClick(f.window, Qt::Key_2, Qt::ControlModifier);
         QTRY_COMPARE(f.pane->property("viewMode").toString(), QStringLiteral("list"));
@@ -5655,12 +5655,13 @@ private slots:
         QTest::keyClick(f.window, Qt::Key_Escape);
         QTRY_VERIFY(!f.pane->property("editingPath").toBool());
 
-        // 3. Ctrl+H toggles hidden files cleanly alongside ViewButtons.
+        // 3. . toggles hidden files cleanly alongside ViewButtons.
         QVERIFY(!f.backend->folder()->showHidden());
-        QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QTest::keyClick(f.window, Qt::Key_Period);
         QTRY_VERIFY(f.backend->folder()->showHidden());
         QTRY_COMPARE(f.backend->folder()->count(), 4);
-        QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_Period);
         QTRY_VERIFY(!f.backend->folder()->showHidden());
         QTRY_COMPARE(f.backend->folder()->count(), 3);
 
@@ -6103,7 +6104,7 @@ private slots:
 
         // 4. Opening SortMenu while editing the path (Ctrl+L) dismisses path editing first
         //    so PathBar's focus-loss handler cannot steal focus out from under the menu.
-        QTest::keyClick(f.window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(f.pane->property("editingPath").toBool());
         clickItem(f.window, sortBtn);
         QTRY_VERIFY(!f.pane->property("editingPath").toBool());

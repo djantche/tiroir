@@ -874,7 +874,7 @@ private slots:
         QTRY_COMPARE(listed(window), QStringList({"a.txt", "sub"}));
         // From a path being typed too: the menu, not the files, takes the
         // arrows and Return.
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->property("placeholderText").toString().startsWith("A folder"));
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Down);
@@ -3196,7 +3196,7 @@ private slots:
         QTRY_VERIFY(!filterMenu->property("visible").toBool());
 
         // Ctrl+F opens filterMenu even while editing the path (dismissing path editing first).
-        QTest::keyClick(win, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(win, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(pane->property("editingPath").toBool());
         QTest::keyClick(win, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(!pane->property("editingPath").toBool());

@@ -134,6 +134,19 @@ ApplicationWindow {
     // Tab does the same everywhere but over the files, where it's yazi's
     // preview (spot).
     Shortcut { sequences: ["F6", "Tab"]; enabled: !win.typing; onActivated: win.moveKeyboard(1) }
+    // vim's way between panes: Ctrl+H to the sidebar on the left, Ctrl+L
+    // back to the files on the right (the other way round when mirrored,
+    // where the sidebar is on the right).
+    Shortcut {
+        sequence: "Ctrl+H"
+        enabled: !win.typing && !win.tasksVisible
+        onActivated: Qt.application.layoutDirection === Qt.RightToLeft ? win.activePane.focusView() : sidebar.focusSidebar()
+    }
+    Shortcut {
+        sequence: "Ctrl+L"
+        enabled: !win.typing && !win.tasksVisible
+        onActivated: Qt.application.layoutDirection === Qt.RightToLeft ? sidebar.focusSidebar() : win.activePane.focusView()
+    }
     Shortcut { sequences: ["Shift+F6", "Shift+Backtab"]; enabled: !win.typing; onActivated: win.moveKeyboard(-1) }
     function moveKeyboard(step) {
         // A file chooser's bar is the last stop: its name, or its answer.

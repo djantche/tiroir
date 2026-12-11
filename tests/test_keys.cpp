@@ -506,6 +506,50 @@ keymap = [ { on = "x", run = "quit" } ]
         QTRY_COMPARE(f.backend->path(), dir.path());
     }
 
+    void ctrlHAndCtrlLMoveBetweenSidebarAndFiles()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+
+        TiroirWindowFixture f(dir.path(), dir.path(), QStringLiteral("trio"), QSize(1100, 640), 1);
+        QVERIFY(f.ready);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QQuickItem *sidebar = nullptr;
+        QTRY_VERIFY((sidebar = findVisibleItem(f.window->contentItem(), [](QQuickItem *item) {
+            return item->property("gPending").isValid() && item->property("rows").isValid();
+        })) != nullptr);
+        const int rows = sidebar->property("rows").toList().size();
+        QVERIFY(rows > 2);
+
+        // Ctrl+H to the sidebar, where j, k, gg and G move; Ctrl+L back.
+        QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+        QTRY_VERIFY(sidebar->hasActiveFocus());
+        QVERIFY(!f.pane->property("keys").toBool());
+        typeText(f.window, "gg");
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 0);
+        typeText(f.window, "jj");
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 2);
+        typeText(f.window, "k");
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 1);
+        typeText(f.window, "G");
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), rows - 1);
+        QTest::keyClick(f.window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+
+        // h goes back without opening anything; l opens the row and goes back.
+        QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+        QTRY_VERIFY(sidebar->hasActiveFocus());
+        typeText(f.window, "h");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QCOMPARE(f.backend->path(), dir.path());
+        QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+        QTRY_VERIFY(sidebar->hasActiveFocus());
+        typeText(f.window, "ggl");
+        QTRY_VERIFY(f.pane->property("keys").toBool());
+        QTRY_VERIFY(f.backend->path() != dir.path());
+    }
+
     void dialogsAreAnsweredFromTheKeyboard()
     {
         QTemporaryDir dir;

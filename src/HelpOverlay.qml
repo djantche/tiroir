@@ -68,11 +68,12 @@ Rectangle {
             [qsTr("Go into the folder, in any view"), [["o"], ["⏎"]]],
             [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
             [qsTr("Go home"), [["Alt", "Home"]]],
-            [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
+            [qsTr("Type a path or a server's address"), [["Alt", "D"]]],
             [qsTr("Show only what matches, as you type"), [["f"]]],
             [qsTr("Search this folder and below"), [["s"]]],
             [qsTr("Search by extension, alone or after a name"), [["s", "~ext:jpg,png"]]],
-            [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]]
+            [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]],
+            [qsTr("To the sidebar / back to the files"), mirrored ? [["Ctrl", "L"], ["Ctrl", "H"]] : [["Ctrl", "H"], ["Ctrl", "L"]]]
         ]},
         { title: qsTr("Selecting"), shortcuts: [
             [qsTr("Select a range"), [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"]]],
@@ -100,7 +101,7 @@ Rectangle {
             [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
             [qsTr("Next or previous sort order"), [["Ctrl", "Shift", "S"]]],
             [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
-            [qsTr("Show hidden files"), [["."], ["Ctrl", "H"]]],
+            [qsTr("Show hidden files"), [["."]]],
             [qsTr("Reload"), [["F5"]]]
         ]},
         { title: qsTr("Window"), shortcuts: [
