@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QPointer>
 #include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickWindow>
 
 class Backend;
 class FileOps;
@@ -39,6 +41,13 @@ public:
     // The most recently opened window.
     Backend *latest() const;
 
+    // yazi's tabs: another pane for `window`, inside `parent`, with its own
+    // folder, history, selection and file work, as a window's own pane has.
+    // Null if it failed to load.
+    Q_INVOKABLE QQuickItem *newTab(QQuickWindow *window, QQuickItem *parent);
+    // Closes a pane newTab() made. Its file work goes on until it's done.
+    Q_INVOKABLE void closeTab(QQuickWindow *window, QQuickItem *tab);
+
 private:
     struct Pane {
         QPointer<QObject> item;
@@ -50,8 +59,10 @@ private:
     // QQuickWindow).
     struct Window {
         Pane main;
+        QList<Pane> tabs;
     };
-    Pane makePane(QQmlComponent &component, QQmlContext *parent, QObject *chooser = nullptr);
+    Pane makePane(QQmlComponent &component, QQmlContext *parent, QObject *chooser = nullptr,
+                  QQuickItem *parentItem = nullptr);
     void release(Pane &pane);
     void close(QObject *window);
 
@@ -59,6 +70,7 @@ private:
     Plugins *m_plugins;
     Places *m_places;
     QQmlComponent m_component;
+    QQmlComponent m_tabComponent;
     // Most recently used first.
     QList<Window> m_windows;
     // Panes queued for deleteLater(), tracked so ~Windows() can destroy any

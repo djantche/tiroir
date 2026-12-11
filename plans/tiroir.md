@@ -41,28 +41,38 @@ What was planned:
 - `yank` (y), `yank --cut` (x) and Ctrl+C/X/V go through the system clipboard, as Folio's copy and paste do, so yanked files paste in other apps too; yanking lets go of the selection. Copied items get a green marker, cut ones a red one. `unyank` (Y, X), `paste` (p), `paste --force` (P: what's there goes to the trash, undoably), `link` (-), `link --relative` (_), `hardlink` (C--).
 - `remove` (d, D), `create` (a; a trailing `/` makes a folder, undoable), `rename` (r, `--cursor` honoured), `copy` (c then c, d, f, n: path, folder, name, name without extension, as text; this takes the clipboard's place, as there's only one).
 
-## 4. Tasks
+## 4. Tasks (done)
 
-- yazi's task manager (`w`) on top of Folio's `FileOps` queue: every copy, move, link, delete and shell command as a task, with a progress bar, speed, remaining files, cancel (`x`) and inspect (Enter).
-- A compact progress indicator in the status line while tasks run, and a notification when a long one ends with the window in the background.
+- yazi's task manager (`w`, `TasksPanel.qml`), a panel over the files, run by the keymap's `[tasks]` layer: `j`/`k`, `x` cancel, Enter for the files, destination and errors, `w` or Escape to close, `~` help.
+- `Tasks` (tasks.{h,cpp}) lists every pane's `FileOps` work: copies and moves with speed, time left and items left, trash, delete, compress, extract, undo, drive work, and links that failed. Shell commands join with milestone 7.
+- Folio's one-at-a-time queue is kept rather than yazi's parallel workers: it's safer and as fast on one disk. Trash and delete still run beside a copy.
+- Succeeded and cancelled tasks leave the list; failed ones stay until `x`.
+- The banner keeps only problems, notices and slow connections: file work is a small bar and count in the status line, and Escape no longer cancels it.
+- A desktop notification when work of 10 s or more ends with Tiroir out of sight.
 
-## 5. Tabs
+## 5. Tabs (done)
 
-- `tab_create` (t t), `tab_switch` (1–9, `[`, `]`), `tab_swap` (`{`, `}`), `tab_rename` (t r), `close` (C-c), each tab with its own path, history, selection and view.
-- A tab bar that stays out of the way with a single tab.
+- `tab_create` (t t: this folder, the cursor on the same item), `tab_switch` (1–9, `[`, `]`, round the ends), `tab_swap` (`{`, `}`), `tab_rename` (t r), nine tabs at most, as yazi's.
+- Each tab is a `FolderPane` with its own `Backend` and `FileOps`, made by `Windows::newTab`: its own folder, history, selection, view, line mode and hidden files.
+- `close` is Ctrl+W, since Ctrl+C copies here; the last tab's closes the window. `q` closes the window with all its tabs. Work under way in a closed tab goes on.
+- The strip (`TabStrip.qml`) shows under the path from two tabs on, each with its number and folder or name; click to go there, middle click to close.
+- One tab on each launch. A file dialog has none.
+- A tab out of sight whose work needs an answer (a name clash) comes forward.
 
-## 6. Finding
+## 6. Finding (done)
 
-- `filter` (f), `find` / `find --previous` (/, ?), `find_arrow` (n, N), with `--smart` case.
-- `search` with fd (s) and ripgrep (S) as a virtual folder of results that fills as they arrive, cancelled with C-s.
-- Jumps: zoxide (Z) and fzf (z) in a GUI fuzzy picker rather than a terminal, and `g` sequences (home, config, downloads, trash, `g Space` to type a path).
-- A missing `fd`, `rg`, `fzf` or `zoxide` is reported in the window with the package to install.
+- `find` / `find --previous` (/, ?) in a line at the foot of the files, in the status line's place, as vim's: the cursor goes to the next name that holds what's typed, as it's typed, and the part that matched is marked in the rows; Enter keeps it for `find_arrow` (n, N), which go round the ends; Escape puts the cursor back. Smart case. Nothing is hidden: that's `filter` (f).
+- `plugin rg` (S) looks inside the files below with ripgrep: the results folder fills as they arrive, as `plugin fd` (s, Folio's own search) does, and each file shows the line it found. `escape --search` (C-s) ends either.
+- `plugin fzf` (z) and `plugin zoxide` (Z) in Tiroir's own picker (`JumpPicker.qml`, `Jumper`), filtered as it's typed rather than by fzf in a terminal: z among everything fd lists under the folder, Z among the folders zoxide remembers. Every folder Tiroir goes to is told to zoxide, as yazi's zoxide plugin does.
+- `plugin trash` (g t). The other `g` sequences come from the keymap (`cd ~`, `cd ~/.config`, …, `g Space` to type a path).
+- A missing `rg`, `fd` or `zoxide` is said in the window with the package to install.
 
-## 7. Shell, opening, bulk rename
+## 7. Shell, opening, bulk rename (done)
 
-- `shell` (`;`, `:` blocking) with yazi's `%s`, `%h`, `%d` substitutions, its output in a task.
-- `open` (o, Enter) and `open --interactive` (O, S-Enter) through yazi's `[opener]` and `[open]` rules, falling back to the desktop's default app.
-- `bulk_rename` with selected files: the list opens in `$EDITOR` in Omarchy's terminal, and the result is applied as one undoable task. `bulk_create` (A) the same way.
+- `shell` (`;`, `:` blocking) with yazi's `%s`, `%h`, `%d`, `%y` and `%t` substitutions (`ShellCommand`, quoted for sh). Decided: every shell command is shown first, as `ShellDialog.qml`, with the command as sh will read it, and runs only on Enter. It runs as a task (`FileOps::runCommand`) that fails, with what the command printed, when it exits with an error; `:` and `--block` run it in Omarchy's terminal (`xdg-terminal-exec`), and `--orphan` lets go of it at once.
+- `open` (o, Enter) opens the selection, or the cursor's item with `--hovered`. The user's own `[open]` rules and `[opener]` tables in `yazi.toml` are used (`YaziConfig::openersFor`; a rule's openers run first to last, one command for all the files that share an opener that takes `%s` whole); the preset's rules aren't, as they send text to `$EDITOR` in a terminal where Tiroir opens the desktop's editor. Files no rule names go to the desktop's default app, archives are extracted. `open --interactive` (O) stays Tiroir's Open With dialog. Still to do: yazi's picker over `[opener]` for `O`.
+- `bulk_rename`: with two or more files selected, `r` (or `bulk_rename`) writes their names to a file that `$EDITOR` opens in Omarchy's terminal, as a task that lasts as long as the editor does (a sentinel file says when it's really over, as a terminal may return early). What changed is listed in a confirmation (`old → new`, y or n), and is then one undoable task, in the order that keeps a name from being overwritten (`FileOps::bulkOrder`, yazi's `prioritized_paths`); a name that's taken fails and is kept in the task manager. A single selected file is renamed in the dialog, as one selected item is often just where the cursor was left.
+- `bulk_create` (A): the same, for new names; a trailing `/` makes a folder, folders are made as needed, nothing is overwritten and a name has to stay inside the folder.
 
 ## 8. Configuration
 

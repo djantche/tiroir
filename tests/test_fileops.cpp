@@ -36,6 +36,24 @@ class FileOpsTests : public TiroirTestBase {
     Q_OBJECT
 
 private slots:
+    void bulkRenamesGoInAnOrderThatKeepsNamesApart()
+    {
+        // yazi's own cases: a chain from its end, two onto one name, a swap
+        // as written, a cycle after what can be ordered.
+        const auto order = [](const QStringList &from, const QStringList &to) {
+            QStringList flat;
+            for (const auto &[a, b] : FileOps::bulkOrder(from, to))
+                flat << a + ">" + b;
+            return flat;
+        };
+        QCOMPARE(order({"2", "1", "3"}, {"3", "2", "4"}), QStringList({"3>4", "2>3", "1>2"}));
+        QCOMPARE(order({"1", "2", "3"}, {"3", "3", "4"}), QStringList({"3>4", "1>3", "2>3"}));
+        QCOMPARE(order({"2", "1"}, {"1", "2"}), QStringList({"2>1", "1>2"}));
+        QCOMPARE(order({"3", "2", "1", "a", "b"}, {"2", "1", "3", "b", "c"}),
+                 QStringList({"b>c", "a>b", "3>2", "2>1", "1>3"}));
+        QCOMPARE(order({"b", "a", "c"}, {"b_", "a_", "c_"}), QStringList({"b>b_", "a>a_", "c>c_"}));
+    }
+
     void foldersRememberTheirOrderAndPassItDown()
     {
         QTemporaryDir home;
@@ -6142,6 +6160,50 @@ private slots:
         QVERIFY(QFile::exists(clashFrom.filePath("dup.txt")));
         ops.dropClash();
     }
+    void tasksListWhatRunsAndWaits()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        QVERIFY(QDir(dir.path()).mkpath("one"));
+        QVERIFY(QDir(dir.path()).mkpath("two"));
+        Tasks *tasks = Tasks::instance();
+        tasks->forgetFailed();
+        QList<Notifications::Note> notes;
+        Notifications::setSender([&](const Notifications::Note &note) { notes << note; return 1u; });
+        FileOps::longTaskMs = 0;
+        const auto restore = qScopeGuard([] {
+            FileOps::longTaskMs = 10000;
+            Notifications::setSender({});
+        });
+
+        // Nothing has come back from the worker before events are processed:
+        // one copy runs and the next waits.
+        FileOps ops;
+        ops.copy({dir.filePath("a.txt")});
+        ops.paste(dir.filePath("one"));
+        ops.paste(dir.filePath("two"));
+        const QVariantList list = tasks->list();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(tasks->active(), 2);
+        QCOMPARE(list.at(0).toMap().value("state").toString(), QString("running"));
+        QCOMPARE(list.at(0).toMap().value("title").toString(), QString("Copy a.txt to one"));
+        QCOMPARE(list.at(1).toMap().value("state").toString(), QString("queued"));
+        QCOMPARE(list.at(1).toMap().value("title").toString(), QString("Copy a.txt to two"));
+
+        // Cancelled while it waits, it never starts, and one that succeeded
+        // leaves the list.
+        tasks->cancel(list.at(1).toMap().value("id").toInt());
+        QCOMPARE(tasks->active(), 1);
+        QTRY_VERIFY(ops.busy().isEmpty());
+        QCOMPARE(tasks->active(), 0);
+        QCOMPARE(tasks->failed(), 0);
+        QVERIFY(QFile::exists(dir.filePath("one/a.txt")));
+        QVERIFY(!QFile::exists(dir.filePath("two/a.txt")));
+        // A long one that ends out of sight is said on the desktop.
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().summary, QString("Done: Copy a.txt to one"));
+    }
+
 };
 
 QTEST_MAIN(FileOpsTests)

@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 
 // Thumbnails per the freedesktop thumbnail spec: one shared cache under
 // ~/.cache/thumbnails, keyed by the MD5 of the file's URI and invalidated by
@@ -20,6 +21,14 @@
 // /usr/share/thumbnailers (videos via ffmpegthumbnailer, and so on), with
 // Poppler's pdftoppm drawing PDFs when no thumbnailer does. Nothing is generated until a
 // tile asks for it: there is no background crawl.
+// Shared by a Thumbnails and the pictures being made with it. Qt's picture
+// reader can hold on to a provider after its engine has gone, so the cache
+// can't count on the provider to be done first: it waits for this instead.
+struct ThumbnailUse {
+    std::shared_mutex lock;
+    std::atomic_bool gone = false;
+};
+
 class Thumbnails {
 public:
     // `remoteRoot` is where GVfs mounts other machines (Mounter::root());
@@ -27,6 +36,9 @@ public:
     // in milliseconds; tests shorten it.
     explicit Thumbnails(const QString &cacheDirectory = {}, const QStringList &thumbnailerDirectories = {},
                         const QString &remoteRoot = {}, int patience = 15000);
+    // Stops the pictures being made with it, and waits until they have.
+    ~Thumbnails();
+    std::shared_ptr<ThumbnailUse> use() const { return m_use; }
 
     enum class CacheLookup { Miss, Hit, Failed };
 
@@ -95,6 +107,7 @@ private:
         QImage image;
     };
 
+    std::shared_ptr<ThumbnailUse> m_use = std::make_shared<ThumbnailUse>();
     QString m_cache;
     QString m_sharpRoot;
     QString m_remoteRoot;
@@ -117,6 +130,7 @@ public:
 
 private:
     const Thumbnails *m_thumbnails;
+    std::shared_ptr<ThumbnailUse> m_use;
     // Separate small pool for reading ready disk-cache PNGs so cached tiles
     // and previews never stall behind running video/PDF/RAW generators.
     QThreadPool m_cachePool;

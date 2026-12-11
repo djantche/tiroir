@@ -33,6 +33,14 @@ public:
     int scrolloff() const { return m_scrolloff; }
     QString error() const { return m_error; }
 
+    // What yazi would open `path` with, from the user's own [open] rules and
+    // [opener]s (the first rule that matches, its openers in order; none when
+    // the user wrote none, so the desktop's default app does it). Each is a
+    // map of `run`, `desc`, `block` and `orphan`. The preset's rules aren't
+    // used: they send text to $EDITOR in a terminal, where Tiroir opens the
+    // desktop's own editor.
+    Q_INVOKABLE QVariantList openersFor(const QString &path) const;
+
 signals:
     void changed();
 
@@ -44,5 +52,9 @@ private:
     QString m_linemode;
     int m_scrolloff = 0;
     QString m_error;
+    // The user's [open] rules (each a map of `mime`, `url` and `use`) and
+    // [opener] tables (name to a list of openers), as written.
+    QVariantList m_rules;
+    QVariantMap m_openers;
     QFileSystemWatcher m_watcher;
 };

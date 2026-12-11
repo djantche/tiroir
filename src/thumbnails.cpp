@@ -161,6 +161,12 @@ Thumbnails::Thumbnails(const QString &cacheDirectory, const QStringList &thumbna
       m_patience(patience),
       m_thumbnailerDirs(thumbnailerDirectories) {}
 
+Thumbnails::~Thumbnails() {
+    // Told first, so what's under way gives up rather than being waited out.
+    m_use->gone = true;
+    const std::unique_lock waited(m_use->lock);
+}
+
 void Thumbnails::ensureThumbnailers() const {
     std::call_once(m_thumbnailersOnce, [this] {
         QStringList directories = m_thumbnailerDirs;
@@ -745,8 +751,11 @@ struct WorkResult {
 
 template <typename Fn>
 void dispatch(QThreadPool &pool, int priority, ThumbnailResponse *response,
-              const std::function<bool()> &stopped, const QString &emptyError, Fn &&fn) {
-    pool.start([response, stopped, emptyError, fn = std::forward<Fn>(fn)]() mutable {
+              const std::shared_ptr<ThumbnailUse> &use, const std::function<bool()> &stopped,
+              const QString &emptyError, Fn &&fn) {
+    pool.start([response, use, stopped, emptyError, fn = std::forward<Fn>(fn)]() mutable {
+        // Held to the end: what's cached after finishing uses the cache too.
+        const std::shared_lock held(use->lock);
         WorkResult result;
         if (!stopped()) {
             // A decoder that throws (LibRaw on a camera RAW it can't read, #164)
@@ -774,11 +783,13 @@ void dispatch(QThreadPool &pool, int priority, ThumbnailResponse *response,
 
 template <typename ProbeFn, typename GenerateFn>
 void probeThenGenerate(QThreadPool &cachePool, QThreadPool &genPool, int priority,
-                       ThumbnailResponse *response, const std::function<bool()> &stopped,
-                       const QString &emptyError, ProbeFn &&probe, GenerateFn &&generate) {
-    cachePool.start([&genPool, priority, response, stopped, emptyError,
+                       ThumbnailResponse *response, const std::shared_ptr<ThumbnailUse> &use,
+                       const std::function<bool()> &stopped, const QString &emptyError, ProbeFn &&probe,
+                       GenerateFn &&generate) {
+    cachePool.start([&genPool, priority, response, use, stopped, emptyError,
                      probe = std::forward<ProbeFn>(probe),
                      generate = std::forward<GenerateFn>(generate)]() mutable {
+        const std::shared_lock held(use->lock);
         QImage cached;
         Thumbnails::CacheLookup lookup = Thumbnails::CacheLookup::Failed;
         if (!stopped()) {
@@ -789,7 +800,7 @@ void probeThenGenerate(QThreadPool &cachePool, QThreadPool &genPool, int priorit
         }
         if (lookup == Thumbnails::CacheLookup::Miss && !stopped()) {
             try {
-                dispatch(genPool, priority, response, stopped, emptyError, std::move(generate));
+                dispatch(genPool, priority, response, use, stopped, emptyError, std::move(generate));
                 return;
             } catch (...) {
             }
@@ -800,7 +811,8 @@ void probeThenGenerate(QThreadPool &cachePool, QThreadPool &genPool, int priorit
 
 } // namespace
 
-ThumbnailProvider::ThumbnailProvider(const Thumbnails *thumbnails) : m_thumbnails(thumbnails) {
+ThumbnailProvider::ThumbnailProvider(const Thumbnails *thumbnails)
+    : m_thumbnails(thumbnails), m_use(thumbnails->use()) {
     // Two dedicated cache readers so already-cached thumbnails and cached
     // previews finish immediately even when all generation slots are busy.
     m_cachePool.setMaxThreadCount(2);
@@ -822,8 +834,11 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
     const auto cancelled = response->cancelled();
     const auto stopping = m_stopping;
     const Thumbnails *thumbnails = m_thumbnails;
-    const std::function<bool()> stopped = [cancelled, stopping] {
-        return cancelled->load(std::memory_order_relaxed) || stopping->load(std::memory_order_relaxed);
+    const auto use = m_use;
+    // Once the cache has gone, nothing below runs: `thumbnails` is dangling.
+    const std::function<bool()> stopped = [cancelled, stopping, use] {
+        return use->gone || cancelled->load(std::memory_order_relaxed)
+               || stopping->load(std::memory_order_relaxed);
     };
 
     const QStringList parts = id.split('/');
@@ -834,7 +849,7 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
         const int w = qBound(1, parts.at(1).toInt(), 2048);
         const int h = qBound(1, parts.at(2).toInt(), 2048);
         const QString path = QUrl::fromPercentEncoding(parts.mid(4).join('/').toUtf8());
-        dispatch(m_cachePool, 2, response, stopped, {}, [thumbnails, path, w, h] {
+        dispatch(m_cachePool, 2, response, use, stopped, {}, [thumbnails, path, w, h] {
             const QImage thumbnail = thumbnails->cached(path);
             if (thumbnail.isNull())
                 return QImage();
@@ -859,7 +874,7 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
         const QColor paper = QColor::fromString("#" + parts.at(3));
         const QColor ink = QColor::fromString("#" + parts.at(4));
         const QString path = QUrl::fromPercentEncoding(parts.mid(5).join('/').toUtf8());
-        dispatch(m_pool, 0, response, stopped, {}, [path, size, paper, ink] {
+        dispatch(m_pool, 0, response, use, stopped, {}, [path, size, paper, ink] {
             return Thumbnails::textPage(path, size, paper, ink);
         });
         return response;
@@ -872,7 +887,7 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
         const QString mime = QUrl::fromPercentEncoding(parts.at(3).toUtf8());
         const QString path = QUrl::fromPercentEncoding(parts.mid(4).join('/').toUtf8());
         probeThenGenerate(
-            m_cachePool, m_pool, 1, response, stopped, QStringLiteral("No picture"),
+            m_cachePool, m_pool, 1, response, use, stopped, QStringLiteral("No picture"),
             [thumbnails, path, pixels](QImage &cached) {
                 cached = thumbnails->sharpCached(path, pixels);
                 return cached.isNull() ? Thumbnails::CacheLookup::Miss : Thumbnails::CacheLookup::Hit;
@@ -897,7 +912,7 @@ QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, 
         const QString mime = QUrl::fromPercentEncoding(parts.at(2).toUtf8());
         const QString path = QUrl::fromPercentEncoding(parts.mid(3).join('/').toUtf8());
         probeThenGenerate(
-            m_cachePool, m_pool, 0, response, stopped, {},
+            m_cachePool, m_pool, 0, response, use, stopped, {},
             [thumbnails, path, size](QImage &cached) {
                 return thumbnails->loadCached(path, size, &cached);
             },

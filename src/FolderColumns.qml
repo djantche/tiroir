@@ -306,6 +306,8 @@ FocusScope {
     function revealEnd(forceLayout) { reveal(true, forceLayout) }
     function revealIfNeeded() { reveal(false, true) }
     LayoutMirroring.onEnabledChanged: Qt.callLater(view.revealEnd, true)
+    // yazi's leave (h): the parent folder; enter (l) is below.
+    function leave() { backend.goUp() }
     function enter() {
         if (view.selected.isDir && (insideFolder.loading || insideFolder.count > 0 || insideFolder.error.length > 0))
             backend.navigate(view.selected.path)
@@ -609,7 +611,9 @@ FocusScope {
                     zoom: view.zoom
                     chevron: true
                     current: selected
-                    cursor: ListView.isCurrentItem && !selected
+                    cursor: ListView.isCurrentItem
+                    finding: backend.folder.finding
+                    foundLine: backend.folder.searchContents ? backend.folder.get(index).found || "" : ""
                     onClicked: (modifiers) => {
                         if (view.resumeDoubleClick(modifiers, tapScenePosition))
                             return

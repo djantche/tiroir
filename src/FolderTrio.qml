@@ -30,6 +30,9 @@ FocusScope {
     signal cursorLetGo()
     function letGo() { selecting.letGo(); cursorLetGo() }
     function focusView() { here.forceActiveFocus() }
+    // yazi's leave and enter (h, l): the parent folder, the one under the cursor.
+    function leave() { backend.goUp() }
+    function enter() { here.enter() }
     // The preview's ↑ and ↓: the row above or below in the current column.
     function stepRow(direction) { direction < 0 ? here.decrementCurrentIndex() : here.incrementCurrentIndex() }
     function menuAnchor() { return here.currentItem }
@@ -204,7 +207,9 @@ FocusScope {
                 zoom: trio.zoom
                 linemode: trio.detailsPane ? trio.detailsPane.linemode : YaziConfig.linemode
                 current: selected
-                cursor: ListView.isCurrentItem && !selected
+                cursor: ListView.isCurrentItem
+                finding: backend.folder.finding
+                foundLine: backend.folder.searchContents ? backend.folder.get(index).found || "" : ""
                 onClicked: (modifiers) => { selecting.click(index, modifiers); here.forceActiveFocus() }
                 onActivated: backend.open(path)
             }

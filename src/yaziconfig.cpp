@@ -4,7 +4,9 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QMimeDatabase>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 #include <toml++/toml.hpp>
@@ -39,6 +41,52 @@ void mergeInto(toml::table &base, const toml::table &over) {
         else
             base.insert_or_assign(key, value);
     }
+}
+
+// A glob as yazi writes them: * and ? as usual, ** across folders, and
+// {a,b} for either.
+QString globToExpression(const QString &glob) {
+    QString out;
+    int braces = 0;
+    for (qsizetype i = 0; i < glob.size(); ++i) {
+        const QChar c = glob.at(i);
+        if (c == '*' && i + 1 < glob.size() && glob.at(i + 1) == '*') {
+            out += QStringLiteral(".*");
+            ++i;
+        } else if (c == '*') {
+            out += QStringLiteral("[^/]*");
+        } else if (c == '?') {
+            out += QStringLiteral("[^/]");
+        } else if (c == '{') {
+            out += QStringLiteral("(?:");
+            ++braces;
+        } else if (c == '}' && braces > 0) {
+            out += ')';
+            --braces;
+        } else if (c == ',' && braces > 0) {
+            out += '|';
+        } else {
+            out += QRegularExpression::escape(QString(c));
+        }
+    }
+    return '^' + out + '$';
+}
+
+bool globMatches(const QString &glob, const QString &text) {
+    return QRegularExpression(globToExpression(glob)).match(text).hasMatch();
+}
+
+QStringList stringsOf(const toml::node *node) {
+    QStringList list;
+    if (!node)
+        return list;
+    if (const auto s = node->value<std::string>())
+        list << QString::fromStdString(*s);
+    else if (const toml::array *items = node->as_array())
+        for (const toml::node &item : *items)
+            if (const auto text = item.value<std::string>())
+                list << QString::fromStdString(*text);
+    return list;
 }
 
 }  // namespace
@@ -126,6 +174,47 @@ void YaziConfig::reload() {
             wrong("scrolloff", node, QStringLiteral("a whole number"));
     }
 
+    // The user's own openers and the rules that use them, in yazi's order:
+    // what they prepend, then their rules, then what they append.
+    QVariantMap openers;
+    if (const toml::table *table = user.get_as<toml::table>("opener"))
+        for (const auto &[name, node] : *table) {
+            QVariantList list;
+            if (const toml::array *items = node.as_array())
+                for (const toml::node &item : *items) {
+                    const toml::table *one = item.as_table();
+                    if (!one || !one->get("run"))
+                        continue;
+                    // Only what runs on Linux.
+                    const QStringList platforms = stringsOf(one->get("for"));
+                    if (!platforms.isEmpty() && !platforms.contains("linux") && !platforms.contains("unix"))
+                        continue;
+                    const auto text = [&](const char *key) {
+                        return QString::fromStdString(one->get(key) ? one->get(key)->value_or(std::string()) : std::string());
+                    };
+                    list << QVariantMap{{"run", text("run")},
+                                        {"desc", text("desc").isEmpty() ? text("run") : text("desc")},
+                                        {"block", one->get(std::string_view("block")) && one->get(std::string_view("block"))->value_or(false)},
+                                        {"orphan", one->get(std::string_view("orphan")) && one->get(std::string_view("orphan"))->value_or(false)}};
+                }
+            openers.insert(QString::fromUtf8(name.data(), qsizetype(name.length())), list);
+        }
+    QVariantList rules;
+    if (const toml::table *table = user.get_as<toml::table>("open"))
+        for (const char *key : {"prepend_rules", "rules", "append_rules"})
+            if (const toml::array *items = table->get_as<toml::array>(key))
+                for (const toml::node &item : *items)
+                    if (const toml::table *rule = item.as_table()) {
+                        const auto text = [&](const char *name) {
+                            return QString::fromStdString(rule->get(name) ? rule->get(name)->value_or(std::string()) : std::string());
+                        };
+                        rules << QVariantMap{{"mime", text("mime")},
+                                             {"url", text("url").isEmpty() ? text("name") : text("url")},
+                                             {"use", stringsOf(rule->get("use"))}};
+                    }
+    m_rules = rules;
+    m_openers = openers;
+
     if (!error.isEmpty() && error != m_error)
         qWarning("tiroir: yazi.toml: %s", qPrintable(error));
     if (ratio == m_ratio && linemode == m_linemode && scrolloff == m_scrolloff && error == m_error)
@@ -135,4 +224,26 @@ void YaziConfig::reload() {
     m_scrolloff = scrolloff;
     m_error = error;
     emit changed();
+}
+
+QVariantList YaziConfig::openersFor(const QString &path) const {
+    if (m_rules.isEmpty())
+        return {};
+    const QFileInfo info(path);
+    const QString mime = info.isDir() ? QStringLiteral("inode/directory") : QMimeDatabase().mimeTypeForFile(path).name();
+    for (const QVariant &item : m_rules) {
+        const QVariantMap rule = item.toMap();
+        const QString byMime = rule.value("mime").toString(), byName = rule.value("url").toString();
+        // A rule's `url` is read against the whole path when it has a folder
+        // in it, and the name alone otherwise, as one is usually written.
+        const bool matches = (!byMime.isEmpty() && (globMatches(byMime, mime) || (info.isDir() && globMatches(byMime, QStringLiteral("folder/directory")))))
+                             || (!byName.isEmpty() && globMatches(byName, byName.contains('/') ? path : info.fileName()));
+        if (!matches)
+            continue;
+        QVariantList found;
+        for (const QString &name : rule.value("use").toStringList())
+            found << m_openers.value(name).toList();
+        return found;
+    }
+    return {};
 }

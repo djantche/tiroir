@@ -2,6 +2,7 @@
 #include "disks.h"
 #include "foldermodel.h"
 #include "notifications.h"
+#include "tasks.h"
 #include "previewer.h"
 
 #include <QClipboard>
@@ -76,6 +77,12 @@ FileOps::FileOps(QObject *parent) : QObject(parent) {
         connect(clipboard, &QClipboard::dataChanged, this, readCut);
     }
     s_everyone << this;
+    // What a task's end says went wrong stays with it in the task manager.
+    connect(this, &FileOps::failed, this, [this](const QString &message) {
+        if (m_errors)
+            *m_errors << message;
+    });
+    connect(this, &FileOps::queuedChanged, Tasks::instance(), &Tasks::refresh);
     m_hoverKeys.setInterval(100);
     connect(&m_hoverKeys, &QTimer::timeout, this, &FileOps::refreshDropHint);
 }
@@ -85,6 +92,7 @@ FileOps::~FileOps() {
     s_working -= int(m_sideWork.size());
     release();
     wakeQueues();
+    Tasks::instance()->refresh();
 }
 
 void FileOps::deleteWhenDone() {
@@ -937,8 +945,12 @@ int FileOps::link(const QStringList &paths, const QString &folder, bool relative
         else
             problems << QStringLiteral("%1: %2").arg(name, QString::fromLocal8Bit(strerror(errno)));
     }
-    if (!problems.isEmpty())
+    if (!problems.isEmpty()) {
         emit failed(problems.join('\n'));
+        // Links are made at once, but one that failed is a failed task as
+        // any other work is.
+        Tasks::instance()->addFailed(tr("Link %Ln items", "", paths.size()), paths, folder, problems);
+    }
     return made;
 }
 
@@ -1103,8 +1115,8 @@ bool FileOps::overlapsActiveWork(const QStringList &paths) {
             return true;
         if (ops->m_pending && anyOverlap(clean, ops->m_pending->activePaths))
             return true;
-        for (const auto &[id, sidePaths] : ops->m_sideWork)
-            if (anyOverlap(clean, sidePaths))
+        for (const Task &side : ops->m_sideWork)
+            if (anyOverlap(clean, side.from))
                 return true;
     }
     return false;
@@ -1127,6 +1139,7 @@ template <typename Work, typename Done>
 bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Work work, Done done, Lane lane,
                            QStringList activePaths) {
     // Asked about first, work can find another pane's under way by now.
+    Task task = std::exchange(m_next, {});
     if (!canStart(lane)) {
         emit failed(tr("Try again once the work under way is done."));
         return false;
@@ -1135,22 +1148,38 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
     m_activePaths = cleanPaths(activePaths);
     auto job = std::make_shared<Job>();
     m_job = job;
+    // Work that has no title of its own is named by what it first says.
+    task.id = Tasks::nextId();
+    task.job = job;
+    if (task.title.isEmpty())
+        task.title = label(*job).remove(QChar(0x2026));
+    if (task.from.isEmpty())
+        task.from = m_activePaths;
+    task.started.start();
+    m_task = std::move(task);
     setBusy(label(*job));
     setProgress(jobProgress(*job));
+    Tasks::instance()->refresh();
     auto *watcher = new QFutureWatcher<std::invoke_result_t<Work, Job &>>(this);
     // How far it's got, a few times a second.
     auto *timer = new QTimer(watcher);
     connect(timer, &QTimer::timeout, this, [this, job, label] {
         setBusy(label(*job));
         setProgress(jobProgress(*job));
+        if (m_task && !m_task->copying.isValid() && job->bytes > 0) {
+            m_task->copying.start();
+            m_task->copiedBefore = job->bytes;
+        }
+        Tasks::instance()->refresh();
     });
     timer->start(200);
     // Closing the last window doesn't quit Tiroir under the work: it runs on
     // until `done` has finished it, and whatever `done` starts holds on too.
     auto running = std::make_shared<QEventLoopLocker>();
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, timer, job, running, done = std::move(done)] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, timer, job, running, lane, done = std::move(done)] {
         timer->stop();
         watcher->deleteLater();
+        const Task ended = std::exchange(m_task, std::nullopt).value_or(Task{});
         m_job.reset();
         m_activePaths.clear();
         release();
@@ -1158,7 +1187,12 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
         setBusy({});
         emit jobFinished();
         renumber(*job);
+        QStringList errors;
+        m_errors = &errors;
         done(watcher->result(), *job);
+        m_errors = nullptr;
+        // A drive's work says how it ended itself (see burn).
+        taskEnded(ended, errors, job->cancelled, lane != Lane::Drive);
         wakeQueues();
     });
     watcher->setFuture(QtConcurrent::run([job, work = std::move(work)]() mutable { return work(*job); }));
@@ -1166,23 +1200,35 @@ bool FileOps::inBackground(const std::function<QString(const Job &)> &label, Wor
 }
 
 template <typename Work, typename Done>
-bool FileOps::runBeside(const QStringList &paths, Work work, Done done) {
+bool FileOps::runBeside(const QString &title, const QStringList &paths, Work work, Done done) {
     if (!canStart(Lane::Files) || m_pending || overlapsActiveWork(paths)) {
         emit failed(tr("Try again once the work under way is done."));
         return false;
     }
     ++s_working;
-    const int id = ++m_nextSideId;
-    m_sideWork << std::pair{id, cleanPaths(paths)};
     auto job = std::make_shared<Job>();
+    Task task;
+    task.id = Tasks::nextId();
+    task.title = QString(title).remove(QChar(0x2026));
+    task.from = cleanPaths(paths);
+    task.job = job;
+    task.started.start();
+    const int id = task.id;
+    m_sideWork << task;
+    Tasks::instance()->refresh();
     auto *watcher = new QFutureWatcher<std::invoke_result_t<Work, Job &>>(this);
     auto running = std::make_shared<QEventLoopLocker>();
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, id, job, running, done = std::move(done)] {
         watcher->deleteLater();
-        m_sideWork.removeIf([id](const auto &entry) { return entry.first == id; });
+        const auto at = std::find_if(m_sideWork.begin(), m_sideWork.end(), [id](const Task &side) { return side.id == id; });
+        const Task ended = at == m_sideWork.end() ? Task{} : m_sideWork.takeAt(at - m_sideWork.begin());
         --s_working;
         emit jobFinished();
+        QStringList errors;
+        m_errors = &errors;
         done(watcher->result(), *job);
+        m_errors = nullptr;
+        taskEnded(ended, errors, job->cancelled, true);
         wakeQueues();
     });
     watcher->setFuture(QtConcurrent::run([job, work = std::move(work)]() mutable { return work(*job); }));
@@ -1192,6 +1238,85 @@ bool FileOps::runBeside(const QStringList &paths, Work work, Done done) {
 void FileOps::cancel() {
     if (m_job)
         m_job->cancelled = true;
+}
+
+void FileOps::taskEnded(const Task &task, const QStringList &errors, bool cancelled, bool notify) {
+    const bool longOne = task.started.isValid() && task.started.elapsed() >= longTaskMs;
+    if (!errors.isEmpty())
+        Tasks::instance()->addFailed(task.title, task.from, task.to, errors);
+    Tasks::instance()->refresh();
+    // Notifications keeps quiet while Tiroir is the app in use, and a stop
+    // was asked for here.
+    if (!notify || !longOne || cancelled)
+        return;
+    Notifications::instance()->send(
+        {errors.isEmpty() ? tr("Done: %1").arg(task.title) : tr("Failed: %1").arg(task.title), errors.join('\n'),
+         !errors.isEmpty()},
+        this, [this] { emit activateRequested(); });
+}
+
+QVariantMap FileOps::described(const Task &task, const QString &doing) {
+    const Job &job = *task.job;
+    const qint64 total = job.totalBytes, copied = job.bytes;
+    const int items = job.total, done = job.done;
+    const QString detail = QString(doing).remove(QChar(0x2026));
+    QStringList status;
+    if (!detail.isEmpty() && detail != task.title)
+        status << detail;
+    // The speed since the first byte, once there is a second of it to go by.
+    if (total > 0 && task.copying.isValid() && task.copying.elapsed() >= 1000) {
+        const qint64 speed = (copied - task.copiedBefore) * 1000 / task.copying.elapsed();
+        if (speed > 0) {
+            const QLocale locale;
+            status << tr("%1/s").arg(locale.formattedDataSize(speed, 1, QLocale::DataSizeSIFormat));
+            const qint64 seconds = qMax<qint64>(0, total - copied) / speed;
+            status << tr("%1:%2 left").arg(locale.toString(seconds / 60), QStringLiteral("%1").arg(seconds % 60, 2, 10, QChar('0')));
+        }
+    }
+    if (items > 1)
+        status << tr("%Ln items left", "", qMax(0, items - done));
+    return {{"id", task.id},     {"title", task.title}, {"state", "running"}, {"status", status.join(" · ")},
+            {"progress", jobProgress(job)}, {"from", task.from},   {"to", task.to},      {"errors", QStringList()}};
+}
+
+QVariantList FileOps::runningTasks() {
+    QVariantList tasks;
+    for (const FileOps *ops : s_everyone)
+        if (ops->m_task)
+            tasks << described(*ops->m_task, ops->m_busy);
+    for (const FileOps *ops : s_everyone)
+        for (const Task &side : ops->m_sideWork)
+            tasks << described(side, {});
+    return tasks;
+}
+
+QVariantList FileOps::queuedTasks() {
+    QVariantList tasks;
+    for (const FileOps *ops : s_everyone)
+        for (const Queued &queued : ops->m_queue)
+            tasks << QVariantMap{{"id", queued.id},    {"title", queued.label}, {"state", "queued"},
+                                 {"status", tr("Waiting")}, {"progress", -1},        {"from", queued.paths},
+                                 {"to", queued.folder},     {"errors", QStringList()}};
+    return tasks;
+}
+
+void FileOps::cancelTask(int id) {
+    for (FileOps *ops : s_everyone) {
+        if (ops->m_task && ops->m_task->id == id) {
+            ops->cancel();
+            return;
+        }
+        for (const Task &side : std::as_const(ops->m_sideWork))
+            if (side.id == id) {
+                side.job->cancelled = true;
+                return;
+            }
+        for (int i = 0; i < ops->m_queue.size(); ++i)
+            if (ops->m_queue.at(i).id == id) {
+                ops->dequeue(i);
+                return;
+            }
+    }
 }
 
 // "Restoring 3 of 120 items…" once there are several, `one` before that.
@@ -1254,6 +1379,15 @@ void FileOps::wakeQueues() {
             QMetaObject::invokeMethod(ops, &FileOps::startQueued, Qt::QueuedConnection);
 }
 
+QString FileOps::transferTitle(const QStringList &paths, const QString &folder, bool moving) {
+    const QString into = QFileInfo(folder).fileName().isEmpty() ? folder : QFileInfo(folder).fileName();
+    const QString name = QFileInfo(paths.first()).fileName();
+    const int count = int(paths.size());
+    return count == 1 ? (moving ? tr("Move %1 to %2") : tr("Copy %1 to %2")).arg(name, into)
+           : moving   ? tr("Move %Ln items to %1", "", count).arg(into)
+                      : tr("Copy %Ln items to %1", "", count).arg(into);
+}
+
 // A copy or a move asked for while another is under way waits its turn,
 // as in other file managers, rather than being refused: four files for
 // four folders are dropped one after the other, not one each time the
@@ -1268,13 +1402,7 @@ bool FileOps::transferOrQueue(const QStringList &paths, const QString &folder, M
         return true;
     }
     const bool moving = mode == Move || (mode == Drop && sameDrive(paths.first(), folder));
-    const QString into = QFileInfo(folder).fileName().isEmpty() ? folder : QFileInfo(folder).fileName();
-    const QString name = QFileInfo(paths.first()).fileName();
-    const int count = int(paths.size());
-    const QString label = count == 1 ? (moving ? tr("Move %1 to %2") : tr("Copy %1 to %2")).arg(name, into)
-                          : moving   ? tr("Move %Ln items to %1", "", count).arg(into)
-                                     : tr("Copy %Ln items to %1", "", count).arg(into);
-    m_queue << Queued{paths, folder, mode, releaseClipboard, label, replace};
+    m_queue << Queued{paths, folder, mode, releaseClipboard, transferTitle(paths, folder, moving), replace, Tasks::nextId()};
     syncQueueLock();
     emit queuedChanged();
     return false;
@@ -1375,6 +1503,10 @@ void FileOps::startTransfer(const QStringList &paths, const QString &folder, Mod
     const bool moving = mode == Move || (mode == Drop && sameDrive(paths.first(), folder));
     const QString name = QFileInfo(paths.first()).fileName();
     const int count = paths.size();
+    if (!duplicating)
+        m_next.title = transferTitle(paths, folder, moving);
+    m_next.from = paths;
+    m_next.to = folder;
     inBackground(
         [=](const Job &job) {
             const auto bytes = [](qint64 n) { return QLocale().formattedDataSize(n, 1, QLocale::DataSizeSIFormat); };
@@ -1880,7 +2012,7 @@ void FileOps::trash(const QStringList &paths) {
             sayStopped(job);
     };
     if (!m_busy.isEmpty()) {
-        runBeside(paths, std::move(work), std::move(done));
+        runBeside(tr("Moving %Ln items to the trash…", "", count), paths, std::move(work), std::move(done));
         return;
     }
     if (!idle())
@@ -2198,7 +2330,7 @@ void FileOps::deleteForever(const QStringList &paths) {
             sayStopped(job);
     };
     if (!m_busy.isEmpty()) {
-        if (runBeside(paths, std::move(work), std::move(done)))
+        if (runBeside(tr("Deleting %Ln items…", "", count), paths, std::move(work), std::move(done)))
             forgetRedos();
         return;
     }
@@ -2964,6 +3096,356 @@ void FileOps::openTerminal(const QString &folder) {
     // xdg-terminal-exec starts the terminal Omarchy is set up with.
     if (!QProcess::startDetached("xdg-terminal-exec", {"--dir=" + folder}, folder))
         emit failed(tr("Couldn't start a terminal: xdg-terminal-exec isn't installed."));
+}
+
+namespace {
+struct CommandResult {
+    bool started = false;
+    int code = 0;
+    QString output;
+};
+
+// Runs `program` and waits for it, off the GUI thread, stopping it when the
+// job is cancelled. With a `sentinel`, the work isn't over until a file is
+// there to say so: a terminal that hands its window to one already running
+// returns at once, while what it runs is still under way.
+CommandResult runProcess(const QString &program, const QStringList &args, const QString &cwd, FileOps::Job &job,
+                         const QString &sentinel = {}) {
+    CommandResult result;
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.setWorkingDirectory(cwd);
+    process.start(program, args);
+    result.started = process.waitForStarted();
+    if (!result.started) {
+        result.output = process.errorString();
+        return result;
+    }
+    while (!process.waitForFinished(stopCheckMs) && process.state() != QProcess::NotRunning) {
+        if (job.cancelled) {
+            process.kill();
+            process.waitForFinished();
+            return result;
+        }
+    }
+    // What matters of a long output is how it ended.
+    const QString output = QString::fromLocal8Bit(process.readAll()).trimmed();
+    result.output = output.size() > 600 ? QChar(0x2026) + output.right(600) : output;
+    result.code = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
+    if (sentinel.isEmpty() || result.code != 0)
+        return result;
+    while (!QFile::exists(sentinel) && !job.cancelled)
+        ::usleep(stopCheckMs * 1000);
+    QFile told(sentinel);
+    if (told.open(QIODevice::ReadOnly))
+        result.code = QString::fromUtf8(told.readAll()).trimmed().toInt();
+    return result;
+}
+} // namespace
+
+void FileOps::runCommand(const QString &command, const QString &cwd, bool terminal, bool orphan) {
+    if (command.trimmed().isEmpty())
+        return;
+    const QString program = terminal ? terminalProgram : QStringLiteral("sh");
+    const QStringList args = terminal ? QStringList{"sh", "-c", command} : QStringList{"-c", command};
+    if (terminal && QStandardPaths::findExecutable(program).isEmpty()) {
+        emit failed(tr("Running this needs a terminal: install the xdg-terminal-exec package."));
+        return;
+    }
+    if (orphan) {
+        if (!QProcess::startDetached(program, args, cwd))
+            emit failed(tr("Couldn't run %1").arg(command));
+        return;
+    }
+    // The first line is what the task manager names it by.
+    QString title = command.trimmed().section('\n', 0, 0).simplified();
+    if (title.size() > 60)
+        title = title.left(59) + QChar(0x2026);
+    runBeside(
+        tr("Run %1").arg(title), {},
+        [program, args, cwd](Job &job) { return runProcess(program, args, cwd, job); },
+        [this, command](const CommandResult &result, const Job &job) {
+            if (job.cancelled) {
+                emit notice(tr("Stopped %1").arg(command.section('\n', 0, 0)));
+                return;
+            }
+            if (!result.started)
+                emit failed(tr("Couldn't run %1: %2").arg(command.section('\n', 0, 0), result.output));
+            else if (result.code != 0 && result.output.isEmpty())
+                emit failed(tr("%1 failed with code %2.").arg(command.section('\n', 0, 0)).arg(result.code));
+            else if (result.code != 0)
+                emit failed(tr("%1 failed: %2").arg(command.section('\n', 0, 0), result.output));
+        });
+}
+
+bool FileOps::isFolder(const QString &path) {
+    return QFileInfo(path).isDir();
+}
+
+QList<std::pair<QString, QString>> FileOps::bulkOrder(const QStringList &from, const QStringList &to) {
+    // yazi's way: a name nothing is renamed to goes first, then what that
+    // freed, so a chain (1->2, 2->3) runs from its end. A cycle (a swap)
+    // can't be ordered, and goes as it was written.
+    QHash<QString, qsizetype> orders;
+    QHash<QString, bool> incomes;
+    QHash<QString, QString> todo;
+    for (qsizetype i = 0; i < from.size(); ++i) {
+        orders.insert(from[i], i);
+        incomes.insert(from[i], false);
+        todo.insert(from[i], to[i]);
+    }
+    for (const QString &name : to)
+        if (incomes.contains(name))
+            incomes[name] = true;
+    QList<std::pair<QString, QString>> sorted;
+    while (!todo.isEmpty()) {
+        QStringList outcomes;
+        for (auto it = incomes.cbegin(); it != incomes.cend(); ++it)
+            if (!it.value())
+                outcomes << it.key();
+        std::sort(outcomes.begin(), outcomes.end(), [&](const QString &a, const QString &b) { return orders[a] > orders[b]; });
+        if (outcomes.isEmpty()) {
+            QStringList remain = todo.keys();
+            std::sort(remain.begin(), remain.end(), [&](const QString &a, const QString &b) { return orders[a] < orders[b]; });
+            std::reverse(sorted.begin(), sorted.end());
+            for (const QString &name : remain)
+                sorted << std::pair{name, todo[name]};
+            return sorted;
+        }
+        for (const QString &name : outcomes) {
+            const QString target = todo.take(name);
+            incomes.remove(name);
+            if (incomes.contains(target))
+                incomes[target] = false;
+            sorted << std::pair{name, target};
+        }
+    }
+    std::reverse(sorted.begin(), sorted.end());
+    return sorted;
+}
+
+namespace {
+// The folder every path is in, or in a folder of: yazi's max_common_root.
+QString commonFolder(const QStringList &paths) {
+    QString root = QFileInfo(paths.first()).absolutePath();
+    for (const QString &path : paths)
+        while (root != "/" && path != root && !path.startsWith(root + '/'))
+            root = QFileInfo(root).absolutePath();
+    return root;
+}
+
+// What an editor made of a text: its lines, without the one a final newline
+// ends.
+QStringList linesOf(const QString &text) {
+    QStringList lines = text.split('\n');
+    if (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
+    for (QString &line : lines)
+        if (line.endsWith('\r'))
+            line.chop(1);
+    return lines;
+}
+} // namespace
+
+// Has `then` read what `initial` became in $EDITOR, which Omarchy sets to a
+// launcher that waits for the editor it's set up with, in the terminal it's
+// set up with.
+void FileOps::editInTerminal(const QString &title, const QString &initial, const QString &folder,
+                             std::function<void(const QStringList &)> then) {
+    if (QStandardPaths::findExecutable(terminalProgram).isEmpty()) {
+        emit failed(tr("Running this needs a terminal: install the xdg-terminal-exec package."));
+        return;
+    }
+    auto file = std::make_shared<QTemporaryFile>(QDir::temp().filePath(QStringLiteral("tiroir-bulk-XXXXXX.txt")));
+    if (!file->open() || file->write(initial.toUtf8()) < 0) {
+        emit failed(tr("Couldn't write a file to edit in: %1").arg(file->errorString()));
+        return;
+    }
+    file->close();
+    const QString path = file->fileName(), sentinel = path + ".done";
+    // The editor's own exit code goes in the sentinel, and a window closed
+    // under it counts as a stop.
+    const QString script = QStringLiteral("trap 'echo 1 >\"$2\"; exit 1' HUP TERM; ${EDITOR:-vi} \"$1\"; echo $? >\"$2\"");
+    const QStringList args{"sh", "-c", script, "sh", path, sentinel};
+    const QString program = terminalProgram;
+    runBeside(
+        title, {},
+        [program, args, folder, sentinel](Job &job) { return runProcess(program, args, folder, job, sentinel); },
+        [this, file, path, sentinel, then = std::move(then)](const CommandResult &result, const Job &job) {
+            QFile::remove(sentinel);
+            if (job.cancelled) {
+                emit notice(tr("Stopped; nothing was changed."));
+                return;
+            }
+            if (!result.started) {
+                emit failed(tr("Couldn't run the editor: %1").arg(result.output));
+                return;
+            }
+            if (result.code != 0) {
+                emit failed(result.output.isEmpty() ? tr("The editor stopped with code %1; nothing was changed.").arg(result.code)
+                                                    : tr("The editor stopped: %1").arg(result.output));
+                return;
+            }
+            QFile edited(path);
+            if (!edited.open(QIODevice::ReadOnly)) {
+                emit failed(tr("Couldn't read back what was edited: %1").arg(edited.errorString()));
+                return;
+            }
+            then(linesOf(QString::fromUtf8(edited.readAll())));
+        });
+}
+
+void FileOps::bulkRename(const QStringList &selected) {
+    const QStringList paths = cleanPaths(selected);
+    if (paths.isEmpty())
+        return;
+    const QString root = commonFolder(paths);
+    QStringList old;
+    for (const QString &path : paths)
+        old << path.mid(root == "/" ? 1 : root.size() + 1);
+    editInTerminal(tr("Edit %Ln names", "", int(old.size())), old.join('\n') + '\n', root, [this, root, old](const QStringList &lines) {
+        // One line to each name, as it was: more can't be told from a
+        // line that was meant to be left.
+        if (lines.size() < old.size()) {
+            emit failed(tr("The new names (%1) are fewer than the old ones (%2); nothing was renamed.").arg(lines.size()).arg(old.size()));
+            return;
+        }
+        QStringList from, to;
+        for (qsizetype i = 0; i < old.size(); ++i)
+            if (lines[i] != old[i]) {
+                from << old[i];
+                to << lines[i];
+            }
+        if (from.isEmpty()) {
+            emit notice(tr("No name was changed."));
+            return;
+        }
+        QStringList shown;
+        QVariantList pairs;
+        for (const auto &[before, after] : bulkOrder(from, to)) {
+            shown << tr("%1 → %2").arg(before, after);
+            pairs << QVariantMap{{"from", QDir::cleanPath(root + '/' + before)},
+                                 {"to", after.isEmpty() ? QString() : QDir::cleanPath(root + '/' + after)},
+                                 {"name", after}};
+        }
+        emit bulkAsk(tr("Rename %Ln items?", "", int(pairs.size())), shown, {{"kind", "rename"}, {"folder", root}, {"pairs", pairs}});
+    });
+}
+
+void FileOps::bulkCreate(const QString &folder) {
+    if (!QFileInfo(folder).isDir() || inTrash(folder)) {
+        emit failed(tr("Files can't be made here."));
+        return;
+    }
+    editInTerminal(tr("Name the new files"), {}, folder, [this, folder](const QStringList &lines) {
+        QStringList shown;
+        QVariantList entries;
+        for (const QString &line : lines) {
+            if (line.isEmpty() || line == "/")
+                continue;
+            const bool dir = line.endsWith('/');
+            shown << line;
+            entries << QVariantMap{{"name", line}, {"dir", dir}, {"path", QDir::cleanPath(folder + '/' + line)}};
+        }
+        if (entries.isEmpty())
+            return;
+        emit bulkAsk(tr("Create %Ln items?", "", int(entries.size())), shown, {{"kind", "create"}, {"folder", folder}, {"entries", entries}});
+    });
+}
+
+namespace {
+struct BulkResult {
+    QList<FileOps::Step> steps;
+    QStringList failures;
+    QString last;
+};
+
+// The folders a path needs that aren't there yet, outermost first, inside
+// `folder`.
+QStringList missingFolders(const QString &folder, const QString &path) {
+    QStringList missing;
+    for (QString up = QFileInfo(path).absolutePath(); up.startsWith(folder + '/') && !QFileInfo::exists(up);
+         up = QFileInfo(up).absolutePath())
+        missing.prepend(up);
+    return missing;
+}
+} // namespace
+
+void FileOps::applyBulk(const QVariantMap &plan) {
+    const QString kind = plan.value("kind").toString(), folder = plan.value("folder").toString();
+    const QVariantList items = plan.value(kind == "rename" ? "pairs" : "entries").toList();
+    if (items.isEmpty())
+        return;
+    const bool renaming = kind == "rename";
+    runBeside(
+        renaming ? tr("Rename %Ln items", "", int(items.size())) : tr("Create %Ln items", "", int(items.size())), {},
+        [renaming, folder, items](Job &job) {
+            BulkResult result;
+            job.total = int(items.size());
+            for (const QVariant &item : items) {
+                if (job.cancelled)
+                    break;
+                const QVariantMap entry = item.toMap();
+                ++job.done;
+                if (renaming) {
+                    const QString from = entry.value("from").toString(), to = entry.value("to").toString(),
+                                  name = entry.value("name").toString();
+                    if (to.isEmpty() || name.startsWith('/') || !to.startsWith(folder + '/')) {
+                        result.failures << tr("%1: the new name has to be a name inside %2.").arg(QFileInfo(from).fileName(), folder);
+                    } else if (taken(to) && !sameItem(from, to)) {
+                        result.failures << tr("%1 → %2: %3 already exists.").arg(QFileInfo(from).fileName(), name, name);
+                    } else if (!QDir().mkpath(QFileInfo(to).absolutePath()) || !QFile::rename(from, to)) {
+                        result.failures << tr("Couldn't rename %1 to %2.").arg(QFileInfo(from).fileName(), name);
+                    } else {
+                        result.steps << identified({false, to, from});
+                        result.last = to;
+                    }
+                    continue;
+                }
+                const QString path = entry.value("path").toString(), name = entry.value("name").toString();
+                // Never outside the folder it was asked in, nor over a name that's taken.
+                if (name.startsWith('/') || !path.startsWith(folder + '/')) {
+                    result.failures << tr("%1: a name has to stay inside this folder.").arg(name);
+                    continue;
+                }
+                if (taken(path)) {
+                    result.failures << tr("%1 already exists here.").arg(name);
+                    continue;
+                }
+                const QStringList made = missingFolders(folder, entry.value("dir").toBool() ? path + "/x" : path);
+                if (!QDir().mkpath(entry.value("dir").toBool() ? path : QFileInfo(path).absolutePath())) {
+                    result.failures << tr("Couldn't create %1.").arg(name);
+                    continue;
+                }
+                for (const QString &parent : made)
+                    result.steps << identified({true, parent, {}});
+                if (!entry.value("dir").toBool()) {
+                    QFile file(path);
+                    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                        result.failures << tr("Couldn't create %1.").arg(name);
+                        continue;
+                    }
+                    file.close();
+                    result.steps << identified({true, path, {}});
+                }
+                result.last = path;
+            }
+            return result;
+        },
+        [this, renaming](const BulkResult &result, const Job &) {
+            for (const QString &failure : result.failures)
+                emit failed(failure);
+            if (result.steps.isEmpty())
+                return;
+            const QString first = QFileInfo(result.steps.first().path).fileName();
+            // Undoing flips the steps from the last, so a folder made for a
+            // file goes after it.
+            remember({renaming ? Renaming : MakingFile, first, int(result.steps.size()), result.steps});
+            if (renaming)
+                for (const Step &step : result.steps)
+                    emit renamed(step.other, step.path);
+            emit done(QFileInfo(result.last).absolutePath(), QFileInfo(result.last).fileName());
+        });
 }
 
 QVariantMap FileOps::driveAt(const QString &root) const {

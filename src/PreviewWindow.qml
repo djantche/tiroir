@@ -4,18 +4,29 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "Format.js" as Format
 
-// The large look at one file (Space in Tiroir, or `tiroir preview FILE`):
+// The large look at one file (Tab in Tiroir, or `tiroir preview FILE`):
 // pictures at full size, video and audio playing, PDFs to scroll through,
-// text to read. Arrows step through the folder, Enter opens the file in its
-// app, Space or Escape closes.
+// text to read. Its keys are yazi's spot's: h and l (or the arrows) step
+// through the folder, j and k scroll or step, o or Enter opens the file in
+// its app, Tab, q, Space or Escape closes.
 ApplicationWindow {
     id: win
     // Never bigger than the screen it opens on: smaller screens keep a margin
     // all around, the bar included.
-    width: Math.min(1100, Math.round(Screen.width * 0.85))
-    height: Math.min(760, Math.round(Screen.height * 0.85))
-    minimumWidth: 480
-    minimumHeight: 360
+    readonly property int openWidth: Math.min(1100, Math.round(Screen.width * 0.85))
+    readonly property int openHeight: Math.min(760, Math.round(Screen.height * 0.85))
+    width: openWidth
+    height: openHeight
+    // A preview floats over the files. Hyprland floats a window that opens
+    // with one size only, with no window rule to write, so it opens that
+    // way and can be resized once it's on screen.
+    property bool placed: false
+    minimumWidth: placed ? 480 : openWidth
+    minimumHeight: placed ? 360 : openHeight
+    maximumWidth: placed ? 16777215 : openWidth
+    maximumHeight: placed ? 16777215 : openHeight
+    onFrameSwapped: if (!placed && !settle.running) settle.start()
+    Timer { id: settle; interval: 300; onTriggered: win.placed = true }
     visible: true
     title: previewer.item.name || "Tiroir"
     color: theme.darkBackground
@@ -54,12 +65,13 @@ ApplicationWindow {
         function onOpened() { Qt.quit() }
     }
 
-    Shortcut { sequences: ["Space", "Escape"]; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : Qt.quit() }
+    Shortcut { sequences: ["Space", "Escape", "Tab", "Q", "Ctrl+["]; context: Qt.ApplicationShortcut; onActivated: win.helpVisible ? win.helpVisible = false : Qt.quit() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
     // The folder's files run right to left when mirrored, so Left is next.
-    Shortcut { sequence: "Left"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.next() : previewer.previous() }
-    Shortcut { sequence: "Right"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.previous() : previewer.next() }
-    Shortcut { objectName: "openShortcut"; sequences: ["Return", "Enter"]; enabled: !win.helpVisible && !win.invalidLink; context: Qt.ApplicationShortcut; onActivated: previewer.open() }
+    // h and l are yazi's swipe, as ← and →.
+    Shortcut { sequences: ["Left", "H"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.next() : previewer.previous() }
+    Shortcut { sequences: ["Right", "L"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.previous() : previewer.next() }
+    Shortcut { objectName: "openShortcut"; sequences: ["Return", "Enter", "O"]; enabled: !win.helpVisible && !win.invalidLink; context: Qt.ApplicationShortcut; onActivated: previewer.open() }
     // ↑ and ↓ scroll what's taller than the window (a long text, a zoomed
     // picture, a PDF); anything that fits moves to the item above or below,
     // as the arrows do in the folder.
@@ -76,14 +88,15 @@ ApplicationWindow {
         else
             previewer.stepRow(direction)
     }
-    Shortcut { sequences: ["Up"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(-1) }
-    Shortcut { sequences: ["Down"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(1) }
-    Shortcut { sequences: [StandardKey.MoveToPreviousPage]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", -1) }
-    Shortcut { sequences: [StandardKey.MoveToNextPage]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", 1) }
+    Shortcut { sequences: ["Up", "K"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(-1) }
+    Shortcut { sequences: ["Down", "J"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(1) }
+    Shortcut { sequences: [StandardKey.MoveToPreviousPage, "Ctrl+U", "Ctrl+B"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", -1) }
+    Shortcut { sequences: [StandardKey.MoveToNextPage, "Ctrl+D", "Ctrl+F"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", 1) }
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("zoomBy", 1.25) }
     Shortcut { sequences: [StandardKey.ZoomOut]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("zoomBy", 0.8) }
     Shortcut { sequence: "Ctrl+0"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("fit") }
-    Shortcut { sequence: "K"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("toggle") }
+    // k is vim's up, so playing and pausing is p.
+    Shortcut { sequence: "P"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("toggle") }
     Shortcut { sequence: "Shift+Left"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("seek", -5) }
     Shortcut { sequence: "Shift+Right"; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("seek", 5) }
     Shortcut { sequences: [StandardKey.Copy]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("copy") }
@@ -222,14 +235,15 @@ ApplicationWindow {
             source: "HelpOverlay.qml"
             onLoaded: {
                 item.groups = Qt.binding(() => [{ title: qsTr("Preview"), shortcuts: [
-                    [qsTr("Previous / next file"), (win.rtl ? [["→"], ["←"]] : [["←"], ["→"]]).concat([["↑"], ["↓"]])],
-                    [qsTr("Open in its app"), [["⏎"]]],
-                    [qsTr("Scroll"), [["↑", "↓"], ["Page Up"], ["Page Down"]]],
+                    [qsTr("Previous / next file"), [["h"], ["l"]].concat(win.rtl ? [["→"], ["←"]] : [["←"], ["→"]])],
+                    [qsTr("Open in its app"), [["o"], ["⏎"]]],
+                    [qsTr("Scroll, or the file above / below"), [["k"], ["j"], ["↑", "↓"]]],
+                    [qsTr("Scroll a page"), [["Ctrl", "U"], ["Ctrl", "D"], ["Page Up"], ["Page Down"]]],
                     [qsTr("Zoom in / out"), [["Ctrl", "="], ["Ctrl", "-"]]],
                     [qsTr("Fit to the window"), [["Ctrl", "0"]]],
-                    [qsTr("Play or pause"), [["K"]]],
+                    [qsTr("Play or pause"), [["p"]]],
                     [qsTr("Back / ahead 5 seconds"), [["Shift", "←"], ["Shift", "→"]]],
-                    [qsTr("Close"), [["Space"], ["Escape"]]]
+                    [qsTr("Close"), [["Tab"], ["q"], ["Space"], ["Escape"]]]
                 ]}])
                 item.forceActiveFocus()
             }

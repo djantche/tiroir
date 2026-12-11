@@ -7,7 +7,7 @@ Tiroir (`tiroir`) is a keyboard-first file manager with its own window: [yazi](h
 Tiroir has just been forked: for now it behaves as Folio does, and yazi's keys arrive one milestone at a time (see [plans/tiroir.md](plans/tiroir.md)).
 
 - **Three views**: Finder-style columns, a list that opens folders in place as a tree, and a grid with real previews. Ctrl+1/2/3 switches.
-- **Space previews** pictures, video, audio, PDFs, text and Markdown at full size, and the names inside archives, in their own window.
+- **Tab previews** pictures, video, audio, PDFs, text and Markdown at full size, and the names inside archives, in their own window.
 - **The sidebar** holds everything in your home folder, Tiroir-pinned folders, Recents, Trash with restore, your drives, and the machines on your tailnet, which open over SFTP.
 - **Right-click** (or Alt+Enter) to open with another app, rename, duplicate, compress, share by Dropbox link, Taildrop or LocalSend, and delete. Copy and paste work with other apps, and nothing is ever overwritten.
 - **Plugins** add sidebar sections, Share entries and views; Tailscale, Dropbox and LocalSend are plugins too. [docs/plugins.md](docs/plugins.md) shows how to write one.
@@ -23,10 +23,10 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | Key | Does |
 | --- | --- |
 | j / k, gg / G, Ctrl+U / Ctrl+D | Move, top and bottom, half a page |
-| h / l, H / L | Parent folder / into a folder, back / forward |
+| h / l, H / L | Parent folder / into a folder, back / forward. In the list, h / l close and open a folder in place; in the grid, h j k l move in four directions. o or ⏎ goes into a folder in every view, Backspace goes up |
 | g then h, c, d | Home, ~/.config, ~/Downloads (a popup shows what can follow) |
 | ⏎ or o, O | Open, open with |
-| Tab | Preview |
+| Tab | Preview, in a floating window: h / l previous and next file, j / k scroll, o opens, p plays or pauses, Tab, q or Esc closes |
 | Space, Ctrl+A, Ctrl+R, Esc | Mark, select all, invert, let go |
 | v / V | Visual mode: select / unselect from here as you move |
 | y / x / p, Ctrl+C / X / V | Copy, cut, paste (copied items get a green mark, cut ones a red one) |
@@ -34,19 +34,33 @@ Tiroir is vim-first: over the files every key means what it means in [yazi](http
 | - / _ | Link here to what's copied, absolutely / relatively |
 | a | New file, or folder when the name ends with / |
 | c then c, d, f, n | Copy the path, folder, name or name without extension as text |
-| d / D | Move to the trash / delete permanently |
+| d / D | Move to the trash / delete permanently (it asks: y or n, h / l between the buttons) |
 | r | Rename |
 | . | Hidden files |
 | , then a letter | Sort: m/M modified, s/S size, a/A or n/N name, e/E extension (capital: the other way round) |
 | m then a letter | Shown after each name: s size, m modified, b created, p permissions, o owner, n nothing |
 | g f | Follow the link under the cursor |
-| f / s | Filter this folder / search here and below |
+| w | Task manager: j / k choose, x cancels, ⏎ shows in full, w or Esc closes |
+| f / s / S | Filter this folder / search names here and below / search inside the files below, with ripgrep (Ctrl+S ends it) |
+| / / ?, n / N | Find a name here as you type, down or up, then the next or previous one (a capital minds case) |
+| z / Z | Jump to a file or folder below (fd) / to a folder you've been to (zoxide), picked as you type |
+| g t | The trash |
+| t t, 1 to 9, [ / ] | A new tab on this folder; go to a tab by its number, or the previous / next one |
+| { / }, t r, Ctrl+W | Move the tab, name it, close it (the last one closes the window) |
+| ; / : | Run a shell command (: in a terminal) on the selected files, written as `%s`, `%h`, `%d`, after showing what it will run; its failure stays in the task manager |
+| o, ⏎ / O | Open the selected files with their default app, or with your own `[open]` rules from `yazi.toml` / choose the app |
+| r with 2 or more selected, A | Edit all the names (or write new ones, a trailing `/` for a folder) in $EDITOR in your terminal, then confirm the list; one undo |
 | q | Close the window |
 | Arrows, Home, End, Page keys | Move, as in Folio (the grid moves in two directions) |
-| Ctrl+L | Type a path |
+| Ctrl+H / Ctrl+L | To the sidebar / back to the files (in the sidebar: j / k, gg / G, l, o or ⏎ opens, h or Esc goes back) |
+| Alt+D | Type a path |
 | Ctrl+1 / 2 / 3, Ctrl+4 | Folio's columns, list or grid; yazi's three columns |
 | Ctrl+Shift+N, Ctrl+P, Ctrl+N | New folder, pin the folder, new window |
 | F6, Shift+F6 | Sidebar, files and details |
+
+## Tasks
+
+Copies and moves run one at a time, in the order asked for; the status line shows that something is under way. `w` lists what runs, what waits and what failed, with its progress, speed and time left. A task that succeeds leaves the list; one that failed stays, with its errors, until `x` lets go of it. A long one that ends while Tiroir is out of sight is said in a notification.
 
 What yazi does that Tiroir doesn't yet says so in the window when its key is pressed.
 

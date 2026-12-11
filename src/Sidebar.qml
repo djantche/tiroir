@@ -163,11 +163,42 @@ Rectangle {
         return ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.AltModifier))
             || event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
     }
-    Keys.onShortcutOverride: (event) => event.accepted = menuKey(event) &&
+    Keys.onShortcutOverride: (event) => event.accepted = (menuKey(event) &&
         (keyedDrive !== null || keyedPlace !== null ||
-         (keyedView !== null && keyedView.modelData.icon === "recent"))
+         (keyedView !== null && keyedView.modelData.icon === "recent"))) || vimKey(event) !== ""
+    // vim's keys, as over the files: j and k, gg and G, l or o to open (and
+    // go back to the files), h to go back without opening anything.
+    property bool gPending: false
+    function vimKey(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+            return ""
+        return ["j", "k", "g", "G", "h", "l", "o"].includes(event.text) ? event.text : ""
+    }
     // Return has its own handler, which Keys calls before this one.
-    Keys.onPressed: (event) => event.accepted = openDriveMenu(event)
+    Keys.onPressed: (event) => {
+        if (openDriveMenu(event)) {
+            event.accepted = true
+            return
+        }
+        const key = vimKey(event)
+        if (!key)
+            return
+        event.accepted = true
+        const first = key === "g" && !gPending
+        if (key === "g" && gPending)
+            cursor = 0
+        gPending = first
+        if (key === "j")
+            cursor = Math.min(rows.length - 1, cursor + 1)
+        else if (key === "k")
+            cursor = Math.max(0, cursor - 1)
+        else if (key === "G")
+            cursor = rows.length - 1
+        else if (key === "l" || key === "o")
+            activate(cursor)
+        else if (key === "h")
+            finish()
+    }
     function showPlaceMenu(row, isPinned, near, at, openedWithShift) {
         placeMenuLoader.active = true
         placeMenuLoader.item.show(row, isPinned, near, at, openedWithShift === true)

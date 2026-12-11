@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Rectangle {
     id: bar
 
-    // Ctrl+L: the path as text to edit. Enter goes there (or connects to a
+    // Alt+D: the path as text to edit. Enter goes there (or connects to a
     // server's address), Escape cancels, Tab completes a folder name.
     property bool editing: false
     // Hide back/forward when a narrow pane at large text scale needs the room
@@ -38,7 +38,10 @@ Rectangle {
     // Whether the field narrows this folder to what's typed, rather than
     // searching every folder below it.
     property bool narrowing: false
-    function search() {
+    // `inside`: yazi's S, looking inside the files with ripgrep rather than
+    // at their names.
+    function search(inside) {
+        backend.folder.searchContents = inside === true
         // What narrowed this folder becomes the search, looking deeper.
         const narrowed = backend.folder.narrow
         narrowing = false
@@ -180,7 +183,9 @@ Rectangle {
                 visible: width >= 40
                 elide: Text.ElideRight
                 // Narrowing, like a plugin's view, looks no deeper than here.
-                text: bar.narrowing || backend.path.startsWith("plugin:") ? qsTr("Search %1").arg(here) : qsTr("Search %1 and below").arg(here)
+                text: bar.narrowing || backend.path.startsWith("plugin:") ? qsTr("Search %1").arg(here)
+                      : backend.folder.searchContents ? qsTr("Inside files in %1 and below").arg(here)
+                      : qsTr("Search %1 and below").arg(here)
                 color: theme.secondaryForeground
                 size: 12
             }
@@ -311,7 +316,7 @@ Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 hoverEnabled: true
-                                // The folder you're in opens the path for typing, as Ctrl+L does.
+                                // The folder you're in opens the path for typing, as Alt+D does.
                                 cursorShape: crumb.last ? Qt.IBeamCursor : Qt.PointingHandCursor
                                 onClicked: crumb.last ? bar.editPath() : backend.navigate(crumb.modelData.path)
                             }

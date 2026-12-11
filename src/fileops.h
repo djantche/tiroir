@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QEventLoopLocker>
 #include <QObject>
 #include <QSet>
@@ -190,6 +191,9 @@ public:
     // ".pdf" in "Report v1.2.pdf", ".tar.gz" kept whole. -1 for folders and
     // dotfiles, which have none.
     Q_INVOKABLE static int extensionStart(const QString &name, bool isDir);
+    // Whether `path` is a folder, for the files of a selection that opening
+    // leaves be.
+    Q_INVOKABLE static bool isFolder(const QString &path);
     // First free name in `folder` for a new folder ("Untitled Folder",
     // "Untitled Folder 2"...).
     Q_INVOKABLE QString suggestNewFolderName(const QString &folder) const;
@@ -212,6 +216,27 @@ public:
     // Makes the app what the file's type opens with from now on.
     Q_INVOKABLE void setDefaultApp(const QString &path, const QString &appId);
     Q_INVOKABLE void openTerminal(const QString &folder);
+    // yazi's shell: runs `command` with sh in `cwd`, as a task that fails
+    // with what the command printed when it exits with an error. `terminal`
+    // (yazi's block) is for what needs a keyboard and a screen: it runs in
+    // Omarchy's terminal, and the task lasts as long as that window does.
+    // `orphan` lets go of it at once, as no task.
+    Q_INVOKABLE void runCommand(const QString &command, const QString &cwd, bool terminal = false, bool orphan = false);
+    // What starts the terminal; tests start their own.
+    static inline QString terminalProgram = QStringLiteral("xdg-terminal-exec");
+    // yazi's bulk_rename (r with files selected) and bulk_create (A): the
+    // names go in a text file that $EDITOR opens in Omarchy's terminal, as a
+    // task that lasts as long as the editor does. What was changed in it is
+    // then said in `bulkAsk`, for a confirmation in the window; nothing is
+    // done before the answer reaches applyBulk, which does it as one task and
+    // one undo.
+    Q_INVOKABLE void bulkRename(const QStringList &paths);
+    Q_INVOKABLE void bulkCreate(const QString &folder);
+    Q_INVOKABLE void applyBulk(const QVariantMap &plan);
+    // The renames to make, in the order that keeps one from overwriting
+    // another's name (yazi's prioritized_paths): `from` and `to` are the old
+    // and new names, equally many and each pair different.
+    static QList<std::pair<QString, QString>> bulkOrder(const QStringList &from, const QStringList &to);
 
     // Drives, through udisks (see Disks). The disk a drive mounted at
     // `root` is on, for its menu and the format dialog: {id, title, label},
@@ -263,6 +288,15 @@ public:
     QString undoName() const;
     // Forgets every change, for tests.
     static void forgetHistory();
+
+    // Every pane's work under way and waiting, as Tasks lists it, and
+    // cancelling one of them by its id.
+    static QVariantList runningTasks();
+    static QVariantList queuedTasks();
+    static void cancelTask(int id);
+    // Work that took at least this long is said on the desktop when it ends
+    // with Tiroir not in use; shorter in tests.
+    static inline int longTaskMs = 10000;
 
     // Building blocks, kept static for tests.
     // Has every rename go as on a drive that can't rename without
@@ -353,6 +387,9 @@ public:
                                 QList<Step> *steps = nullptr);
 
 signals:
+    // A bulk rename or create wants an answer: `heading`, `lines` (what will
+    // be done, one each) and `plan`, which applyBulk takes back on a yes.
+    void bulkAsk(const QString &heading, const QStringList &lines, const QVariantMap &plan);
     void busyChanged();
     void progressChanged();
     void jobFinished();
@@ -411,7 +448,7 @@ private:
     // Runs a quick delete/trash off the UI thread alongside active file work
     // in this pane, as long as its paths don't overlap any active or pending work.
     template <typename Work, typename Done>
-    bool runBeside(const QStringList &paths, Work work, Done done);
+    bool runBeside(const QString &title, const QStringList &paths, Work work, Done done);
     static bool overlapsActiveWork(const QStringList &paths);
     // Copies or moves, first asking about each name that's taken, then off
     // the UI thread, showing how far it's got meanwhile.
@@ -444,6 +481,10 @@ private:
                        const QHash<QString, Choice> &choices = {}, bool duplicating = false);
     // Remembers a change for undo, forgetting what was undone before it.
     static void remember(const Change &change);
+    // Has `then` read the lines `initial` is edited into, in $EDITOR in a
+    // terminal (see bulkRename).
+    void editInTerminal(const QString &title, const QString &initial, const QString &folder,
+                        std::function<void(const QStringList &)> then);
     // Has every change remembered follow the items `job` made again under
     // another inode.
     static void renumber(const Job &job);
@@ -455,6 +496,29 @@ private:
 
     QString m_busy;
     qreal m_progress = -1;
+    // What the task manager says of one piece of work under way.
+    struct Task {
+        int id = 0;
+        // What it does ("Copy a.mov to Footage"), what it works on, and
+        // where that goes, when it goes somewhere.
+        QString title;
+        QStringList from;
+        QString to;
+        std::shared_ptr<Job> job;
+        // Since it started, and since its first byte, for its speed.
+        QElapsedTimer started, copying;
+        qint64 copiedBefore = 0;
+    };
+    // The running task, what the next one will say of itself, and where the
+    // errors of the one finishing are collected.
+    std::optional<Task> m_task;
+    Task m_next;
+    QStringList *m_errors = nullptr;
+    // Keeps a task that failed, and says on the desktop that a long one ended.
+    void taskEnded(const Task &task, const QStringList &errors, bool cancelled, bool notify);
+    // Names what a task copies or moves, and where to.
+    static QString transferTitle(const QStringList &paths, const QString &folder, bool moving);
+    static QVariantMap described(const Task &task, const QString &doing);
     struct Queued {
         QStringList paths;
         QString folder;
@@ -462,6 +526,7 @@ private:
         bool releaseClipboard;
         QString label;
         bool replace = false;
+        int id = 0;
     };
     QList<Queued> m_queue;
     std::optional<QEventLoopLocker> m_queueLock;
@@ -482,8 +547,7 @@ private:
     // Paths touched by this pane's running job or side deletes, so a delete
     // beside an active copy never touches what's being copied or deleted.
     QStringList m_activePaths;
-    QList<std::pair<int, QStringList>> m_sideWork;
-    int m_nextSideId = 0;
+    QList<Task> m_sideWork;
     // Work waiting on answers about the names it would take: each item
     // whose name is taken, with the folder it's going into, and what
     // carries on once the last answer is in.

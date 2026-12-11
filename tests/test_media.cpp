@@ -830,6 +830,43 @@ private slots:
         QTRY_COMPARE(formatOf("<B>TY"), int(Qt::PlainText));
     }
 
+    // yazi's spot keys: h and l step through the folder, j and k too when
+    // the file fits, and Tab closes.
+    void previewWindowTakesVimKeys()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"a.txt", "b.txt", "c.txt"})
+            write(dir.filePath(name), "short");
+        Theme theme(dir.filePath("theme"));
+        Translator translator(dir.filePath("language"), dir.path());
+        Thumbnails thumbnails(dir.filePath("cache"), {dir.filePath("none")});
+        Previewer previewer;
+        previewer.start(dir.filePath("a.txt"), false, "name");
+        QmlTestHost host(&thumbnails, false);
+        host.setContextProperty("translator", &translator);
+        host.setContextProperty("theme", &theme);
+        host.setContextProperty("previewer", &previewer);
+        QVERIFY2(host.loadUrl(QUrl("qrc:/TiroirUI/PreviewWindow.qml")), qPrintable(host.lastError));
+        QQuickWindow *window = host.window;
+        QTRY_COMPARE(previewer.count(), 3);
+        QTRY_VERIFY(!previewer.text().isEmpty());
+
+        QTest::keyClick(window, Qt::Key_L);
+        QTRY_COMPARE(previewer.index(), 1);
+        QTest::keyClick(window, Qt::Key_H);
+        QTRY_COMPARE(previewer.index(), 0);
+        QTRY_VERIFY(!previewer.readingText());
+        QTest::keyClick(window, Qt::Key_J);
+        QTRY_COMPARE(previewer.index(), 1);
+        QTRY_VERIFY(!previewer.readingText());
+        QTest::keyClick(window, Qt::Key_K);
+        QTRY_COMPARE(previewer.index(), 0);
+
+        QSignalSpy quit(&host.engine, &QQmlEngine::quit);
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_COMPARE(quit.count(), 1);
+    }
+
     void previewerShowsOnlyWhatLaysOutQuickly()
     {
         // The preview lays out all it's given on its UI thread, about a

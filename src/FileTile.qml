@@ -26,9 +26,7 @@ Item {
     required property bool selected
 
     property bool current: false
-    // The keyboard's cursor on an item that isn't selected (moved there with
-    // Ctrl+arrows, or taken out with Ctrl+Space): a thin frame shows where
-    // Ctrl+Space would act.
+    // Whether the keyboard's cursor is on this tile, selected or not.
     property bool cursor: false
     // Cut and not yet pasted: its picture faded and its name in the colour of
     // a disabled menu entry.
@@ -36,7 +34,8 @@ Item {
     // Pointer hover only shows during mouse navigation; the keyboard cursor
     // frame only shows during keyboard navigation.
     readonly property bool pointerHovered: hover.hovered && InputMode.pointer
-    readonly property bool showCursor: tile.cursor && InputMode.keyboard
+    readonly property bool showCursor: tile.cursor && (InputMode.keyboard
+                                       || (tile.selected && backend.folder.selectedCount > 1))
 
     signal clicked(int modifiers)
     signal activated()
@@ -63,6 +62,19 @@ Item {
                                        || kind === "presentation" || kind === "font"
                                        || kind === "database" || kind === "package"
                                        || kind === "executable")
+
+    // Among marked tiles, which all have the same frame, the one under the
+    // cursor is set on a card of its own.
+    Rectangle {
+        objectName: "cursorCard"
+        anchors.fill: parent
+        anchors.margins: 4
+        visible: tile.showCursor && tile.current && backend.folder.selectedCount > 1
+        color: Qt.alpha(theme.accent, 0.16)
+        border.width: 2
+        border.color: theme.accent
+        radius: Math.min(8, theme.radius)
+    }
 
     // The art is drawn at 128×92 and scaled, so a zoom keeps its shapes;
     // the box around it takes the scaled size for the layout.

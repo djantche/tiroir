@@ -334,7 +334,7 @@ TiroirMenu {
     TiroirMenuItem {
         shown: !fileMenu.forItem
         text: backend.folder.showHidden ? qsTr("Hide Hidden Files") : qsTr("Show Hidden Files")
-        keys: "Ctrl+H"
+        keys: "."
         onTriggered: backend.folder.showHidden = !backend.folder.showHidden
     }
     MenuLine { shown: fileMenu.forItem && fileMenu.forFiles }

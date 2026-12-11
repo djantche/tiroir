@@ -14,6 +14,15 @@ FocusScope {
     readonly property bool active: !!host && host.activePane === pane
     readonly property var paneBackend: backend
     readonly property var paneFileOps: fileOps
+    // yazi's tab_rename: what the tab is called instead of its folder.
+    property string tabName: ""
+    // Stops following the window's remembered view, which another tab may
+    // now change.
+    function keepView() {
+        const view = viewMode
+        viewMode = view
+    }
+    function say(glyph, text) { sortSaid.say(glyph, text) }
     // Each sort order, for the sidebar's button and its menu, and for Ctrl+S
     // and Ctrl+Shift+S.
     readonly property var sortOrders: [
@@ -86,13 +95,25 @@ FocusScope {
     // Whether a path is being typed in the pane's bar.
     readonly property bool editingPath: pathBar.editing
     // Whether a modal dialog or the shortcuts overlay covers the pane.
-    readonly property bool modalOpen: asking || (!!host && (!!host.helpVisible || !!host.chooserAsking))
-    readonly property bool typing: modalOpen || pathBar.editing || pathBar.searchFocused || (!!host && !!host.chooserTyping)
+    readonly property bool modalOpen: asking || (!!host && (!!host.helpVisible || !!host.tasksVisible || !!host.chooserAsking))
+    readonly property bool typing: modalOpen || pathBar.editing || pathBar.searchFocused || findBar.typing
+                                   || (!!host && !!host.chooserTyping)
     // Whether one of the pane's dialogs is up, waiting on an answer.
     readonly property bool asking: (!!dialogLoader.item && dialogLoader.item.visible)
                                 || !!fileOps.clash.name
                                 || backend.mounter.asking
-    onAskingChanged: if (!asking) focusView()
+    onAskingChanged: {
+        // A tab out of sight that needs an answer (a name clash in a copy
+        // it's making) comes forward rather than waiting unseen.
+        if (asking && !active && host && host.showTab)
+            host.showTab(pane)
+        if (asking || !active)
+            return
+        if (host && host.tasksVisible)
+            host.returnKeyboard()
+        else
+            focusView()
+    }
     function showFileMenu(item, folder, anchor, at, openedWithShift) {
         fileMenuLoader.active = true
         fileMenuLoader.item.show(item, folder, anchor, at, openedWithShift === true)
@@ -233,17 +254,12 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Z"; enabled: pane.paneKeys; onActivated: fileOps.undo() }
     Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: pane.paneKeys; onActivated: fileOps.redo() }
     Shortcut { sequences: [StandardKey.SelectAll]; enabled: pane.keys; onActivated: backend.folder.selectAll() }
-    // Escape stops file work under way; otherwise it dismisses a problem
-    // the banner says, narrows a selection of several back to the cursor,
-    // then ends a search.
-    Shortcut { sequence: "Escape"; enabled: pane.keys && fileOps.busy.length > 0; onActivated: fileOps.cancel() }
-    // The banner's buttons stay out of the keyboard's way, as Cancel does:
-    // Escape stops the work under way, and with Shift, lets go of all that
-    // waits behind it.
-    Shortcut { sequence: "Shift+Escape"; enabled: pane.keys && (fileOps.queued || 0) > 0; onActivated: fileOps.clearQueue() }
+    // Escape dismisses a problem the banner says, narrows a selection of
+    // several back to the cursor, then ends a search. File work is stopped
+    // in the task manager, as in yazi.
     Shortcut {
         sequence: "Escape"
-        enabled: pane.keys && fileOps.busy.length === 0
+        enabled: pane.keys
                  && (backend.message.length > 0 || backend.folder.selectedCount > 1
                      || backend.folder.query.length > 0 || backend.folder.narrow.length > 0)
         onActivated: {
@@ -267,7 +283,9 @@ FocusScope {
     Shortcut { sequences: [StandardKey.New]; enabled: pane.paneKeys; onActivated: backend.newWindow() }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: pane.fileKeys && !pane.inTrash; onActivated: pane.openNewFolder(backend.path) }
     // Works from the path and search fields too; pressed again in the path bar, it selects the path to replace.
-    Shortcut { sequences: ["Ctrl+L", "Alt+D"]; enabled: pane.viewKeys; onActivated: pathBar.editPath() }
+    // Ctrl+L is vim's way to the pane on the right (see Main.qml), so a
+    // path is typed after Alt+D, as in a browser.
+    Shortcut { sequence: "Alt+D"; enabled: pane.viewKeys; onActivated: pathBar.editPath() }
     // Pins the selected folder, or the folder being shown when a file is
     // selected; pressed again, unpins it.
     Shortcut { sequence: "Ctrl+P"; enabled: pane.viewKeys && !pane.inView; onActivated: pane.togglePin(pane.current.isDir ? pane.current.path : backend.path) }
@@ -283,7 +301,6 @@ FocusScope {
     Shortcut { sequences: ["Alt+Left", "Back"]; enabled: pane.viewKeys; onActivated: backend.back() }
     Shortcut { sequences: ["Alt+Right", "Forward"]; enabled: pane.viewKeys; onActivated: backend.forward() }
     Shortcut { sequence: "Alt+Home"; enabled: pane.viewKeys; onActivated: backend.navigate(places.home) }
-    Shortcut { sequence: "Ctrl+H"; enabled: pane.viewKeys; onActivated: backend.folder.showHidden = !backend.folder.showHidden }
     // Ctrl+S steps through the sort orders, Ctrl+Shift+S back; Ctrl+Alt+S
     // toggles folders first. With a modifier, so that S, like every letter,
     // is typed to narrow the folder.
@@ -302,14 +319,28 @@ FocusScope {
     function runCommand(command) {
         const args = command.args
         const opts = command.opts
+        if (command.layer === "tasks" && command.name === "show") {
+            if (host)
+                host.tasksVisible = true
+            return
+        }
         if (command.layer !== "mgr") {
             notYet(command)
             return
         }
         switch (command.name) {
         case "arrow": arrow(args[0] || "0"); break
-        case "leave": backend.goUp(); break
-        case "enter": if (current.isDir) backend.open(current.path); break
+        // Each view says what h and l mean in it (see their leave and
+        // enter): the parent and the child in the columns, closing and
+        // opening a folder in place in the list's tree, the tile beside in
+        // the grid. o or Enter goes into a folder in any of them.
+        case "leave": if (view.item && view.item.leave) view.item.leave(keepsMarks()); else backend.goUp(); break
+        case "enter":
+            if (view.item && view.item.enter)
+                view.item.enter(keepsMarks())
+            else if (current.isDir)
+                backend.open(current.path)
+            break
         case "back": backend.back(); break
         case "forward": backend.forward(); break
         // To where the link under the cursor points, that item under the cursor.
@@ -338,10 +369,14 @@ FocusScope {
         case "open":
             if (!current.path)
                 break
-            if (opts.interactive)
+            if (opts.interactive) {
                 openOpenWith(current.path, current.mime || "")
-            else
-                backend.open(current.path)
+            } else {
+                // yazi opens the selection, or the cursor's item with --hovered.
+                if (opts.hovered !== true)
+                    escapeVisual()
+                openPaths(opts.hovered === true || backend.folder.selectedCount < 2 ? [current.path] : backend.folder.selectedPaths())
+            }
             break
         case "spot": backend.togglePreview(current.path || ""); break
         case "sort": sortBy(args[0] || "", opts); break
@@ -351,7 +386,21 @@ FocusScope {
             else
                 notYet(command)
             break
-        case "escape": escapeKey(); break
+        // yazi's escape, all of it or one of its steps (--search for C-s).
+        case "escape":
+            if (opts.search)
+                pathBar.endSearch()
+            else if (opts.find)
+                endFind()
+            else if (opts.visual)
+                escapeVisual()
+            else if (opts.select)
+                escapeSelect()
+            else
+                escapeKey()
+            break
+        case "find": findBar.open(opts.previous === true); findOrigin = currentIndex; break
+        case "find_arrow": findArrow(opts.previous === true); break
         case "toggle": toggleMark(); break
         case "toggle_all":
             if (opts.state === "on")
@@ -395,51 +444,99 @@ FocusScope {
                 deleteSelected()
             break
         case "rename":
-            if (fileKeys && !inTrash && current.path)
+            // yazi: with files selected, and no --hovered, every selected
+            // name is edited at once, in an editor. Two or more: one is as
+            // often only where Tiroir left the cursor after an arrival.
+            if (fileKeys && !inTrash && backend.path.startsWith("/") && opts.hovered !== true && backend.folder.selectedCount > 1) {
+                escapeVisual()
+                fileOps.bulkRename(backend.folder.selectedPaths())
+            } else if (fileKeys && !inTrash && current.path) {
                 openDialog("RenameDialog.qml", d => d.openAt(current, opts.cursor || ""))
+            }
             break
+        case "bulk_rename":
+            if (fileKeys && !inTrash && backend.path.startsWith("/")) {
+                escapeVisual()
+                fileOps.bulkRename(selectedPaths())
+            }
+            break
+        case "bulk_create":
+            if (fileKeys && !inTrash && backend.path.startsWith("/"))
+                fileOps.bulkCreate(backend.path)
+            break
+        case "shell": runShell(args[0] || "", opts); break
         case "filter": pathBar.narrowBy(""); break
         case "plugin":
             // Folio's search, by name in this folder and every one below it,
-            // is what yazi's fd plugin does.
-            if (args[0] === "fd" && backend.path !== "recent:")
-                pathBar.search()
+            // is what yazi's fd plugin does; rg looks inside the files.
+            if ((args[0] === "fd" || args[0] === "rg") && backend.path !== "recent:")
+                pathBar.search(args[0] === "rg")
+            else if (args[0] === "zoxide")
+                openDialog("JumpPicker.qml", d => d.open("folders", backend.path))
+            else if (args[0] === "fzf" && backend.path.startsWith("/"))
+                openDialog("JumpPicker.qml", d => d.open("files", backend.path))
+            else if (args[0] === "trash")
+                backend.navigate((places.views.find(v => v.icon === "trash") || {}).path || "")
             else
                 notYet(command)
             break
         case "help": if (host) host.helpVisible = true; break
-        case "quit":
+        // Work under way goes on after a tab or the window closes.
+        case "quit": if (host) host.close(); break
         case "close":
-            // No tabs yet: closing the last one closes the window. Work under
-            // way goes on after it, as it does when the window is closed.
+        case "tab_close": if (host) host.closeTab(); break
+        case "tab_create":
             if (host)
-                host.close()
+                host.newTab(opts.current ? "" : args[0] ? args[0].replace(/^~(?=\/|$)/, places.home) : places.home)
+            break
+        case "tab_switch": if (host) host.switchTab(parseInt(args[0] || "0"), opts.relative === true); break
+        case "tab_swap": if (host) host.swapTab(parseInt(args[0] || "0")); break
+        case "tab_rename":
+            if (opts.interactive)
+                openDialog("TabNameDialog.qml", d => d.open(pane))
+            else
+                tabName = args[0] || ""
             break
         default: notYet(command)
         }
     }
+    // How many tiles the grid has across, or 0 in the views made of rows.
+    readonly property int gridColumns: viewMode === "grid" && view.item && view.item.columns !== undefined
+                                       ? Math.max(1, view.item.columns) : 0
     // yazi's steps: "prev" and "next" wrap around, "top" and "bot", a number
-    // of rows, or a percentage of a screenful ("50%" is half of one).
+    // of rows, or a percentage of a screenful ("50%" is half of one). In the
+    // grid a row is a row of tiles: j and k go up and down, keeping to the
+    // column, and stop at the ends rather than wrapping.
     function arrow(step) {
         const v = view.item
         if (!v || v.rowCount === 0)
             return
         const count = v.rowCount
         const from = Math.max(0, v.currentIndex)
+        const across = Math.max(1, gridColumns)
         let to
         if (step === "top")
             to = 0
         else if (step === "bot")
             to = count - 1
-        else if (step === "prev" || step === "next")
+        else if ((step === "prev" || step === "next") && across === 1)
             to = ((from + (step === "next" ? 1 : -1)) % count + count) % count
+        else if (step === "prev" || step === "next")
+            to = from + (step === "next" ? across : -across)
         else if (step.endsWith("%"))
-            to = from + Math.trunc(parseInt(step) * v.pageRows / 100)
+            to = from + Math.trunc(parseInt(step) * Math.max(1, Math.round(v.pageRows / across)) / 100) * across
         else
-            to = from + (parseInt(step) || 0)
+            to = from + (parseInt(step) || 0) * across
+        // Down from a row above a shorter last one, the last tile; down from
+        // the last row, nowhere.
+        if (to > count - 1 && Math.floor(from / across) === Math.floor((count - 1) / across))
+            to = from
         to = Math.max(0, Math.min(count - 1, to))
-        v.moveCursor(to, marking || backend.folder.selectedCount > 1)
+        v.moveCursor(to, keepsMarks())
     }
+    // Whether moving the cursor leaves the selection alone: while marking,
+    // or with several items selected.
+    function keepsMarks() { return marking || backend.folder.selectedCount > 1 }
     // yazi's cursor moves without touching the selection, while Folio's
     // views select what the cursor lands on. Both meet here: with nothing
     // marked, the item the cursor selected is yazi's hovered one, which
@@ -449,7 +546,14 @@ FocusScope {
     property bool marking: false
     Connections {
         target: backend
-        function onPathChanged() { pane.marking = false; pane.escapeVisual() }
+        function onPathChanged() {
+            pane.marking = false
+            pane.escapeVisual()
+            pane.endFind()
+            // zoxide learns where the user goes, as yazi's zoxide plugin
+            // has it, for Z to offer.
+            Jumper.learn(backend.path)
+        }
     }
     function toggleMark() {
         const v = view.item
@@ -461,15 +565,14 @@ FocusScope {
         marking = true
     }
     // Escape, in yazi's order: visual mode (keeping what it selected),
-    // then work under way (until the task manager has it) and a problem the
-    // banner says, then a filter or search, then the selection back to the
-    // cursor. With nothing left, a file chooser's dialog is cancelled, as
+    // then a problem the banner says, then a filter or search, then the
+    // selection back to the cursor. With nothing left, a file chooser's dialog is cancelled, as
     // Escape does in any dialog.
     function escapeKey() {
         if (visual)
             escapeVisual()
-        else if (fileOps.busy.length > 0)
-            fileOps.cancel()
+        else if (backend.folder.finding.length > 0)
+            endFind()
         else if (backend.message.length > 0)
             backend.dismissMessage()
         else if (pathBar.searching)
@@ -478,6 +581,58 @@ FocusScope {
             escapeSelect()
         else if (chooser)
             chooser.cancel()
+    }
+    // yazi's find (/, ?) and find_arrow (n, N): the names that hold what's
+    // typed, ignoring case unless it has a capital. The cursor goes to the
+    // next one from where it is, round the end, and the rows mark what
+    // matched until Escape or another folder.
+    property int findOrigin: -1
+    readonly property int findCount: {
+        const q = backend.folder.finding
+        if (!q)
+            return 0
+        backend.folder.count
+        let n = 0
+        for (let i = 0; i < backend.folder.count; ++i)
+            if (findMatches(backend.folder.get(i).name, q))
+                ++n
+        return n
+    }
+    function findMatches(name, q) {
+        return q !== q.toLowerCase() ? name.includes(q) : name.toLowerCase().includes(q.toLowerCase())
+    }
+    // The row of the next match from `from` (itself included when `here`),
+    // going up when `backward`, or -1.
+    function findFrom(q, from, backward, here) {
+        const count = backend.folder.count
+        if (!q || count === 0)
+            return -1
+        const start = Math.max(0, from)
+        for (let step = here ? 0 : 1; step <= count; ++step) {
+            const row = ((start + (backward ? -step : step)) % count + count) % count
+            if (findMatches(backend.folder.get(row).name, q))
+                return row
+        }
+        return -1
+    }
+    function findTo(row) {
+        if (row >= 0 && view.item)
+            view.item.moveCursor(row, keepsMarks())
+    }
+    function findArrow(previous) {
+        const q = backend.folder.finding
+        if (!q) {
+            backend.showNotice(qsTr("Nothing to find again: / looks for a name."))
+            return
+        }
+        const row = findFrom(q, currentIndex, previous, false)
+        if (row < 0)
+            backend.showNotice(qsTr("No name here holds %1").arg(q))
+        findTo(row)
+    }
+    function endFind() {
+        backend.folder.finding = ""
+        findOrigin = -1
     }
     function escapeSelect() {
         backend.folder.selectOnly(view.item ? view.item.currentIndex : -1)
@@ -592,12 +747,77 @@ FocusScope {
         function onChanged() { pane.sayConfigErrors() }
     }
     Component.onCompleted: Qt.callLater(sayConfigErrors)
+    // yazi's shell: the command in a dialog that shows what it will run, and
+    // runs it on Enter (see ShellDialog). Typed (--interactive), or one from
+    // a key of the user's own, which is never run without being shown.
+    // yazi's open: each file by the user's own [open] rules, one command for
+    // all the files a rule gives to the same opener when it takes them all at
+    // once, and the desktop's default app for what no rule names. One folder
+    // is entered, as ever.
+    function openPaths(paths) {
+        if (paths.length === 1 && YaziConfig.openersFor(paths[0]).length === 0) {
+            backend.open(paths[0])
+            return
+        }
+        const commands = []
+        const archives = []
+        for (const path of paths) {
+            const openers = YaziConfig.openersFor(path)
+            if (openers.length === 0) {
+                if (fileOps.canExtract([path]))
+                    archives.push(path)
+                else if (!fileOps.isFolder(path))
+                    backend.open(path)
+                continue
+            }
+            const opener = openers[0]
+            const same = commands.find(c => c.opener.run === opener.run && c.opener.block === opener.block
+                                            && c.opener.orphan === opener.orphan && ShellCommand.spread(opener.run))
+            if (same)
+                same.files.push(path)
+            else
+                commands.push({ opener: opener, files: [path] })
+        }
+        if (archives.length > 0)
+            fileOps.extract(archives)
+        for (const c of commands)
+            fileOps.runCommand(ShellCommand.splat(c.opener.run, [{ selected: c.files, hovered: c.files[0] }], 0, []),
+                               backend.path.startsWith("/") ? backend.path : places.home, c.opener.block, c.opener.orphan)
+    }
+    function shellTabs() {
+        const panes = host && host.tabs && host.tabs.length > 0 ? host.tabs : [pane]
+        return panes.map(p => ({ selected: p.selectedPaths(), hovered: p.current.path || "" }))
+    }
+    function runShell(run, opts) {
+        if (!fileKeys || (!opts.interactive && run.length === 0))
+            return
+        if (!backend.path.startsWith("/")) {
+            say("code", qsTr("A command runs in a folder: this isn't one."))
+            return
+        }
+        escapeVisual()
+        const cwd = typeof opts.cwd === "string" && opts.cwd.length > 0 ? opts.cwd.replace(/^~(?=\/|$)/, places.home) : backend.path
+        openDialog("ShellDialog.qml", d => d.open({
+            run: run, cursor: opts.cursor, block: opts.block === true, orphan: opts.orphan === true,
+            cwd: cwd, tabs: shellTabs(), tab: host ? Math.max(0, host.tabIndex) : 0, yanked: fileOps.clipboardPaths()
+        }))
+    }
     function notYet(command) {
         sortSaid.say("code", qsTr("%1 isn't in Tiroir yet").arg(command.run))
     }
 
     // A drive being ejected can't be in use: a pane showing a folder on it
     // goes home, and its preview closes.
+    // What an editor changed in a bulk rename or create, said for a yes or no
+    // before anything is done. The lines are kept as they are written.
+    Connections {
+        target: fileOps
+        function onBulkAsk(heading, lines, plan) {
+            const shown = lines.length > 12 ? lines.slice(0, 12).concat([qsTr("…and %Ln more", "", lines.length - 12)]) : lines
+            pane.openConfirm(heading, shown.join("\n"), plan.kind === "rename" ? qsTr("Rename") : qsTr("Create"),
+                             () => fileOps.applyBulk(plan))
+        }
+    }
     Connections {
         target: places
         function onReleasing(root) {
@@ -793,79 +1013,41 @@ FocusScope {
         // Room for the path bar, which is drawn on top so it can reach over
         // the sidebar.
         Item { Layout.fillWidth: true; implicitHeight: pathBar.implicitHeight }
-        // Work that ends within a second, as most deletes and copies do,
-        // never flashes the banner: what's under way shows once it has
-        // taken a second. The timer starts when the work does, so progress
-        // updates don't keep putting it off.
+        // The tabs, once there's more than one.
+        Loader {
+            Layout.fillWidth: true
+            active: !!pane.host && !!pane.host.tabs && pane.host.tabs.length > 1
+            visible: active
+            sourceComponent: TabStrip { host: pane.host }
+        }
+        // Slow work of the backend's own (connecting to a server) that ends
+        // within a second never flashes the banner. File work is in the
+        // task manager and the status line.
         Timer {
             id: slowWork
             interval: 1000
-            readonly property string working: backend.busy || fileOps.busy
+            readonly property string working: backend.busy
             property bool shown: false
-            // Between one copy and the next that waited behind it, the
-            // banner stays up briefly until the next begins, without holding
-            // stale text while a clash is open or another pane blocks it.
-            readonly property int queued: fileOps.queued || 0
-            readonly property bool clashing: !!(fileOps.clash && fileOps.clash.name)
-            property string last: ""
-            function clear() {
-                stop()
-                queueGap.stop()
-                shown = false
-                last = ""
-            }
             onWorkingChanged: {
-                if (working) {
-                    queueGap.stop()
-                    last = working
-                    if (!shown && !running)
-                        start()
-                } else if (queued === 0 || clashing) {
-                    clear()
-                } else {
-                    queueGap.restart()
+                if (!working) {
+                    stop()
+                    shown = false
+                } else if (!shown && !running) {
+                    start()
                 }
             }
-            onQueuedChanged: {
-                if (queued === 0 && !working)
-                    clear()
-            }
-            onClashingChanged: {
-                if (clashing && !working)
-                    clear()
-            }
             onTriggered: shown = working.length > 0
-        }
-        Timer {
-            id: queueGap
-            interval: 150
-            onTriggered: if (!slowWork.working) slowWork.clear()
         }
         // Problems and slow work are said in the window, not swallowed.
         Rectangle {
             id: statusBanner
-            readonly property bool showingFileWork: fileOps.busy.length > 0 && bannerText.text === fileOps.busy
-            readonly property bool showingWork: showingFileWork || (backend.busy.length > 0 && bannerText.text === backend.busy)
-            readonly property real workProgress: showingFileWork && typeof fileOps.progress === "number" ? fileOps.progress : -1
+            readonly property bool showingWork: backend.busy.length > 0 && bannerText.text === backend.busy
             Layout.fillWidth: true
             implicitHeight: Math.max(Math.round(40 * theme.textScale),
                                      Math.ceil(bannerRow.implicitHeight) + (showingWork ? progressTrack.height + 4 : 4))
             visible: bannerText.text.length > 0
             clip: true
             color: backend.message.length > 0 || backend.folder.error.length > 0 ? Qt.alpha(theme.red, 0.14) : Qt.alpha(theme.accent, 0.10)
-
-            // Subtle banner sweep behind determinate file work, reinforcing
-            // the bar along the bottom edge.
-            Rectangle {
-                id: progressWash
-                visible: statusBanner.showingWork && statusBanner.workProgress >= 0
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                width: Math.round(parent.width * Math.max(0, Math.min(1, statusBanner.workProgress)))
-                color: Qt.alpha(theme.accent, 0.10)
-                Behavior on width { enabled: progressWash.visible; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            }
 
             RowLayout {
                 id: bannerRow
@@ -876,19 +1058,9 @@ FocusScope {
                 TiroirText {
                     id: bannerText
                     Layout.fillWidth: true
-                    text: backend.message || backend.folder.error || (slowWork.shown ? slowWork.working || slowWork.last : "") || backend.notice
+                    text: backend.message || backend.folder.error || (slowWork.shown ? slowWork.working : "") || backend.notice
                     color: theme.brightForeground
                     elide: Text.ElideRight
-                }
-                // File work can be stopped where it's shown. A click leaves
-                // the keyboard with the files, since the button goes once
-                // the work stops.
-                PlainButton {
-                    visible: statusBanner.showingFileWork
-                    focusPolicy: Qt.NoFocus
-                    implicitHeight: Math.max(Math.round(28 * theme.textScale), Math.ceil(implicitContentHeight) + 8)
-                    text: qsTr("Cancel")
-                    onClicked: fileOps.cancel()
                 }
                 IconButton {
                     visible: backend.message.length > 0
@@ -898,9 +1070,8 @@ FocusScope {
                 }
             }
 
-            // Progress bar along the bottom edge of the banner: determinate
-            // when total bytes or items are known, sliding while measuring a
-            // huge folder or running open-ended work.
+            // The work has no fraction to show: a bar sliding along the
+            // bottom edge.
             Item {
                 id: progressTrack
                 objectName: "progressBar"
@@ -916,20 +1087,8 @@ FocusScope {
                     color: Qt.alpha(theme.foreground, 0.12)
                 }
                 Rectangle {
-                    id: progressFill
-                    objectName: "progressFill"
-                    visible: statusBanner.workProgress >= 0
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    width: Math.round(parent.width * Math.max(0, Math.min(1, statusBanner.workProgress)))
-                    color: theme.accent
-                    Behavior on width { enabled: progressFill.visible; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                }
-                Rectangle {
                     id: indeterminateFill
                     objectName: "indeterminateFill"
-                    visible: statusBanner.workProgress < 0
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: Math.round(parent.width * 0.28)
@@ -939,106 +1098,13 @@ FocusScope {
                        ? Math.round(parent.width - (parent.width + width) * phase)
                        : Math.round((parent.width + width) * phase - width)
                     NumberAnimation on phase {
-                        running: progressTrack.visible && indeterminateFill.visible
+                        running: progressTrack.visible
                         from: 0
                         to: 1
                         duration: 1400
                         loops: Animation.Infinite
                         easing.type: Easing.InOutSine
                     }
-                }
-            }
-        }
-
-        // What waits its turn behind the work under way, each to let go
-        // of on its own before it starts. Up to three are listed; more
-        // than that fold into a line that opens the whole queue, which
-        // scrolls once it's taller than six rows, so a long queue never
-        // takes the pane.
-        ListView {
-            id: queueList
-            objectName: "queueList"
-            readonly property var queue: fileOps.queue || []
-            readonly property bool folds: queue.length > 3
-            property bool open: false
-            readonly property int rowHeight: Math.round(36 * theme.textScale)
-            onFoldsChanged: if (!folds) open = false
-            Layout.fillWidth: true
-            implicitHeight: Math.min(Math.min(count, 6) * rowHeight, Math.max(rowHeight, Math.round(pane.height * 0.35)))
-            visible: count > 0
-            clip: true
-            interactive: contentHeight > height
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: TiroirScrollBar { }
-            model: open || !folds ? queue : queue.slice(0, 2)
-            delegate: Rectangle {
-                id: queuedRow
-                required property string modelData
-                required property int index
-                objectName: "queuedRow"
-                width: queueList.width
-                height: queueList.rowHeight
-                color: Qt.alpha(theme.accent, 0.05)
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 12
-                    TiroirText {
-                        Layout.fillWidth: true
-                        text: qsTr("Next: %1").arg(queuedRow.modelData)
-                        color: theme.secondaryForeground
-                        elide: Text.ElideRight
-                    }
-                    IconButton {
-                        glyph: "close"
-                        glyphSize: 14
-                        implicitWidth: Math.round(28 * theme.textScale)
-                        implicitHeight: Math.round(28 * theme.textScale)
-                        text: qsTr("Take out of the queue")
-                        onClicked: fileOps.dequeue(queuedRow.index)
-                    }
-                }
-            }
-        }
-        Rectangle {
-            objectName: "queueFold"
-            Layout.fillWidth: true
-            implicitHeight: Math.max(queueList.rowHeight, Math.ceil(foldRow.implicitHeight) + 8)
-            visible: queueList.folds
-            color: foldMouse.containsMouse ? Qt.alpha(theme.accent, 0.10) : Qt.alpha(theme.accent, 0.05)
-            Accessible.role: Accessible.Button
-            Accessible.name: queueList.open ? qsTr("Show fewer") : qsTr("Show the whole queue")
-            Accessible.onPressAction: queueList.open = !queueList.open
-            MouseArea {
-                id: foldMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: queueList.open = !queueList.open
-            }
-            RowLayout {
-                id: foldRow
-                anchors.fill: parent
-                anchors.leftMargin: 24
-                anchors.rightMargin: 12
-                spacing: 8
-                Glyph {
-                    name: "forward"
-                    size: 14
-                    rotation: queueList.open ? -90 : 90
-                    color: theme.secondaryForeground
-                }
-                TiroirText {
-                    Layout.fillWidth: true
-                    text: queueList.open ? qsTr("Show fewer") : qsTr("and %Ln more", "", Math.max(0, queueList.queue.length - 2))
-                    color: theme.secondaryForeground
-                    elide: Text.ElideRight
-                }
-                PlainButton {
-                    focusPolicy: Qt.NoFocus
-                    implicitHeight: Math.max(Math.round(28 * theme.textScale), Math.ceil(implicitContentHeight) + 8)
-                    text: qsTr("Clear queue")
-                    onClicked: fileOps.clearQueue()
                 }
             }
         }
@@ -1082,7 +1148,9 @@ FocusScope {
                     item.letGo()
                 else
                     item.select(backend.folder.indexOfPath(pane.lastPath), true)
-                if (!pane.modalOpen && !(pane.host && pane.host.chooserTyping))
+                // A new tab isn't shown yet: it mustn't take the keyboard.
+                if (!pane.modalOpen && !(pane.host && pane.host.chooserTyping)
+                    && (pane.active || !pane.host || !pane.host.activePane))
                     item.focusView()
             }
 
@@ -1218,8 +1286,24 @@ FocusScope {
             }
         }
         // yazi's status line, under the files.
+        FindBar {
+            id: findBar
+            Layout.fillWidth: true
+            pane: pane
+            onEdited: (text) => {
+                backend.folder.finding = text
+                pane.findTo(pane.findFrom(text, pane.findOrigin, backward, true))
+            }
+            onAccepted: (text) => { if (!text) pane.endFind() }
+            onCancelled: {
+                const origin = pane.findOrigin
+                pane.endFind()
+                pane.findTo(origin)
+            }
+        }
         StatusLine {
             Layout.fillWidth: true
+            visible: !findBar.visible
             pane: pane
         }
     }

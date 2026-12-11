@@ -874,7 +874,7 @@ private slots:
         QTRY_COMPARE(listed(window), QStringList({"a.txt", "sub"}));
         // From a path being typed too: the menu, not the files, takes the
         // arrows and Return.
-        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->property("placeholderText").toString().startsWith("A folder"));
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Down);
@@ -2395,7 +2395,7 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
 
-        // 1. FolderPane banners (message + Dismiss, busy + Cancel, Empty Trash bar)
+        // 1. FolderPane banners (message + Dismiss, Empty Trash bar)
         QQmlComponent paneComp(&engine);
         paneComp.setData(R"qml(
             import QtQuick
@@ -2421,18 +2421,17 @@ private slots:
             }
         )qml", QUrl("qrc:/TiroirUI/TextScalePaneTest.qml"));
         // Provide lightweight mock QObjects on the engine context so FolderPane can test
-        // message banner, busy/Cancel banner, and Empty Trash bar deterministically.
+        // message banner and Empty Trash bar deterministically.
         QQmlComponent mocksComp(&engine);
         mocksComp.setData(R"qml(
             import QtQuick
             QtObject {
                 property QtObject fileOps: QtObject {
-                    property string busy: ""
-                    property real progress: -1
                     property bool trashFlag: true
                     property int cutCount: 0
                     property var clash: ({ name: "report.pdf", folder: "Documents", merge: false, others: 5 })
                     signal renamed(string from, string to)
+                    signal bulkAsk(string heading, var lines, var plan)
                     signal done(string folder, string name)
                     signal failed(string message)
                     signal asked()
@@ -2508,29 +2507,8 @@ private slots:
         QCOMPARE(statusBanner->height(), 40.0);
         QCOMPARE(trashBanner->height(), 48.0);
         QQuickItem *progressBar = statusBanner->findChild<QQuickItem *>("progressBar");
-        QQuickItem *progressFill = statusBanner->findChild<QQuickItem *>("progressFill");
-        QQuickItem *indeterminateFill = statusBanner->findChild<QQuickItem *>("indeterminateFill");
-        QVERIFY(progressBar && progressFill && indeterminateFill);
+        QVERIFY(progressBar);
         QVERIFY(!progressBar->isVisible());
-
-        // Switch to busy + Cancel banner at textScale == 1.0: indeterminate bar shows while progress < 0.
-        backend.dismissMessage();
-        mockFileOps->setProperty("busy", QStringLiteral("Copying 42 files…"));
-        backend.showNotice(QStringLiteral("Copying 42 files…"));
-        QCoreApplication::processEvents();
-        QQuickItem *cancelBtn = findButton(pane, "Cancel");
-        QVERIFY(cancelBtn);
-        QCOMPARE(cancelBtn->height(), 28.0);
-        QVERIFY(progressBar->isVisible());
-        QVERIFY(indeterminateFill->isVisible());
-        QVERIFY(!progressFill->isVisible());
-
-        // Determinate progress switches from indeterminate sweep to filled width.
-        mockFileOps->setProperty("progress", 0.5);
-        QCoreApplication::processEvents();
-        QVERIFY(progressFill->isVisible());
-        QVERIFY(!indeterminateFill->isVisible());
-        QTRY_VERIFY(qAbs(progressFill->width() - std::round(progressBar->width() * 0.5)) <= 1.0);
 
         // Switch live to textScale == 1.5 (base-size = 18).
         const QString tmp = dir.filePath("shell.tmp");
@@ -2538,15 +2516,6 @@ private slots:
         QCOMPARE(::rename(QFile::encodeName(tmp).constData(), QFile::encodeName(shellPath).constData()), 0);
         QTRY_COMPARE_WITH_TIMEOUT(theme.textScale(), 1.5, 2000);
         QCoreApplication::processEvents();
-
-        // Busy banner & Cancel button expand cleanly without clipping at 1.5x.
-        QQuickItem *cancelLabel = textOf(cancelBtn);
-        QVERIFY(cancelLabel);
-        QVERIFY2(cancelBtn->height() >= 42.0, qPrintable(QString("cancelBtn height=%1").arg(cancelBtn->height())));
-        QVERIFY(cancelBtn->height() >= cancelLabel->implicitHeight());
-        QVERIFY2(statusBanner->height() >= 60.0, qPrintable(QString("statusBanner height=%1").arg(statusBanner->height())));
-        const QPointF cancelPos = cancelBtn->mapToItem(statusBanner, QPointF(0, 0));
-        QVERIFY(cancelPos.y() >= -0.5 && cancelPos.y() + cancelBtn->height() <= progressBar->y() + 0.5);
 
         // Message banner & Dismiss IconButton (54px at 1.5x) fit inside statusBanner, and progressBar hides.
         backend.showMessage("Permission denied while opening folder");
@@ -2927,6 +2896,8 @@ private slots:
         write(tmp, "[font]\nbase-size = 24\n");
         QCOMPARE(::rename(QFile::encodeName(tmp).constData(), QFile::encodeName(shellPath).constData()), 0);
         QTRY_COMPARE_WITH_TIMEOUT(theme.textScale(), 2.0, 2000);
+        // The window opens at one size, to float, and can shrink once it's placed.
+        QTRY_VERIFY(previewWin->property("placed").toBool());
         previewWin->resize(previewWin->minimumWidth(), previewWin->minimumHeight());
         QTRY_COMPARE(headerBar->width(), qreal(previewWin->minimumWidth()));
         QCoreApplication::processEvents();
@@ -3228,7 +3199,7 @@ private slots:
         QTRY_VERIFY(!filterMenu->property("visible").toBool());
 
         // Ctrl+F opens filterMenu even while editing the path (dismissing path editing first).
-        QTest::keyClick(win, Qt::Key_L, Qt::ControlModifier);
+        QTest::keyClick(win, Qt::Key_D, Qt::AltModifier);
         QTRY_VERIFY(pane->property("editingPath").toBool());
         QTest::keyClick(win, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(!pane->property("editingPath").toBool());

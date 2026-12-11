@@ -12,7 +12,7 @@ Rectangle {
 
     signal dismissed()
 
-    color: Qt.rgba(0, 0, 0, 0.55)
+    color: "transparent"
 
     // ↑ ↓, Page Up, Page Down, Home and End, for a window too short for it
     // all. Tab stays here too, rather than going on to a button behind the
@@ -41,11 +41,11 @@ Rectangle {
     // user's included), each with yazi's own description, its keys merged
     // where several do the same. Reading KeyMap.error ties it to the
     // keymap's changes.
-    readonly property var keymapGroup: {
+    function keymapGroup(title, layer) {
         KeyMap.error
         const rows = []
         const byDesc = {}
-        for (const b of KeyMap.bindings("mgr")) {
+        for (const b of KeyMap.bindings(layer)) {
             const desc = b.desc || b.run
             if (!(desc in byDesc)) {
                 byDesc[desc] = [desc, []]
@@ -53,9 +53,9 @@ Rectangle {
             }
             byDesc[desc][1].push(b.on)
         }
-        return { title: qsTr("yazi's keys"), shortcuts: rows }
+        return { title: title, shortcuts: rows }
     }
-    property var groups: [keymapGroup,
+    property var groups: [keymapGroup(qsTr("yazi's keys"), "mgr"), keymapGroup(qsTr("Task manager"), "tasks"),
         { title: qsTr("Moving around"), shortcuts: [
             [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
             [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
@@ -63,13 +63,22 @@ Rectangle {
             [qsTr("First or last item"), [["Home"], ["End"]]],
             [qsTr("Open"), [["⏎"]]],
             [qsTr("Go to the parent folder"), [["Backspace"]]],
+            [qsTr("In the list: close or open a folder in place"), [["h"], ["l"]]],
+            [qsTr("In the grid: the tile left, below, above, right"), [["h"], ["j"], ["k"], ["l"]]],
+            [qsTr("Go into the folder, in any view"), [["o"], ["⏎"]]],
             [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
             [qsTr("Go home"), [["Alt", "Home"]]],
-            [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
+            [qsTr("Type a path or a server's address"), [["Alt", "D"]]],
             [qsTr("Show only what matches, as you type"), [["f"]]],
             [qsTr("Search this folder and below"), [["s"]]],
             [qsTr("Search by extension, alone or after a name"), [["s", "~ext:jpg,png"]]],
-            [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]]
+            [qsTr("Search inside the files below"), [["S"]]],
+            [qsTr("End a search"), [["Ctrl", "S"]]],
+            [qsTr("Find a name here, down / up"), [["/"], ["?"]]],
+            [qsTr("The next / previous name found"), [["n"], ["N"]]],
+            [qsTr("Jump below / to a folder you've been to"), [["z"], ["Z"]]],
+            [qsTr("Sidebar, panes and details"), [["F6"], ["Shift", "F6"]]],
+            [qsTr("To the sidebar / back to the files"), mirrored ? [["Ctrl", "L"], ["Ctrl", "H"]] : [["Ctrl", "H"], ["Ctrl", "L"]]]
         ]},
         { title: qsTr("Selecting"), shortcuts: [
             [qsTr("Select a range"), [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"]]],
@@ -89,9 +98,7 @@ Rectangle {
             [qsTr("Delete permanently (asks first)"), [["D"], ["Shift", "Delete"]]],
             [qsTr("Undo / redo"), [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]]],
             [qsTr("Pin or unpin the folder"), [["Ctrl", "P"]]],
-            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
-            [qsTr("Stop the work under way"), [["Escape"]]],
-            [qsTr("Clear what waits behind it"), [["Shift", "Escape"]]]
+            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]]
         ]},
         { title: qsTr("View"), shortcuts: [
             [qsTr("Columns, list or grid"), [["Ctrl", "1"], ["Ctrl", "2"], ["Ctrl", "3"]]],
@@ -99,7 +106,7 @@ Rectangle {
             [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
             [qsTr("Next or previous sort order"), [["Ctrl", "Shift", "S"]]],
             [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
-            [qsTr("Show hidden files"), [["."], ["Ctrl", "H"]]],
+            [qsTr("Show hidden files"), [["."]]],
             [qsTr("Reload"), [["F5"]]]
         ]},
         { title: qsTr("Window"), shortcuts: [
@@ -153,7 +160,7 @@ Rectangle {
         height: Math.min(parent.height - overlay.cardMargin * 2, Math.ceil(content.implicitHeight) + overlay.cardPadding * 2)
         color: theme.background
         border.width: 1
-        border.color: Qt.alpha(theme.foreground, 0.16)
+        border.color: theme.accent
         radius: theme.radius
         // Clicks inside don't dismiss it.
         MouseArea { anchors.fill: parent }
