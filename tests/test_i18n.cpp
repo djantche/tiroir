@@ -145,9 +145,9 @@ static QStringList placeholders(const QString &text)
 // What's wrong with the translations in `folder`, measured against its
 // en.json: an unknown language, empty or broken translations, and plural
 // forms that don't fit the language's rule. A string a catalog lacks, or
-// one en.json no longer has, is work for the translation sync
-// (scripts/i18n-sync.py), not a problem: the app shows the English
-// meanwhile, so a change to the English never waits on 49 languages.
+// one en.json no longer has, is listed by scripts/i18n-sync.py, not a
+// problem: the app shows the English meanwhile, so a change to the English
+// never waits on 49 languages.
 static QStringList catalogProblems(const QString &folder)
 {
     const QStringList &codes = omarchyLanguageCodes();
