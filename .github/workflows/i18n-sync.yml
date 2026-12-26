@@ -12,7 +12,9 @@ name: Sync translations
 # Repository settings this needs: the MUSE_API_KEY Actions secret (and an
 # optional MUSE_MODEL variable), and an I18N_SYNC_TOKEN secret (a
 # fine-grained PAT with contents + pull-requests write on this repo) for
-# the bot that opens and merges the pull request.
+# the bot that opens and merges the pull request. Without MUSE_API_KEY
+# there's nothing to translate with: the run says which strings are pending
+# and ends well, as a missing translation is never an error.
 on:
   push:
     branches: [main]
@@ -38,6 +40,7 @@ jobs:
     outputs:
       locales: ${{ steps.pending.outputs.locales }}
       sha: ${{ steps.pending.outputs.sha }}
+      translate: ${{ steps.pending.outputs.translate }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,13 +48,32 @@ jobs:
           persist-credentials: false
       - name: Find pending translations
         id: pending
+        env:
+          # Only whether the key is there: this job never sees the key.
+          HAS_KEY: ${{ secrets.MUSE_API_KEY != '' }}
         run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "locales=$(python3 scripts/i18n-sync.py pending | jq -c .locales)" >> "$GITHUB_OUTPUT"
+          python3 scripts/i18n-sync.py pending > "$RUNNER_TEMP/pending.json"
+          locales=$(jq -c .locales "$RUNNER_TEMP/pending.json")
+          translate=false
+          if [ "$locales" = '[]' ]; then
+            echo "Every translation is up to date." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$HAS_KEY" = true ]; then
+            translate=true
+          else
+            count=$(jq '[.jobs[].pending | length] | add // 0' "$RUNNER_TEMP/pending.json")
+            echo "::warning::$count translations are pending and show in English: add the MUSE_API_KEY Actions secret to have them translated."
+            jq -r '"Not translated, as the MUSE_API_KEY Actions secret isn\u0027t set. Pending strings by language:", "", (.jobs | to_entries[] | "- \(.key): \(.value.pending | length)")' \
+              "$RUNNER_TEMP/pending.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "locales=$locales"
+            echo "translate=$translate"
+          } >> "$GITHUB_OUTPUT"
 
   translate:
     needs: prepare
-    if: needs.prepare.outputs.locales != '[]'
+    if: needs.prepare.outputs.translate == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +118,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 35
         env:
-          MUSE_MODEL: ${{ vars.MUSE_MODEL || 'muse-spark-1.3-contributor' }}
+          MUSE_MODEL: ${{ vars.MUSE_MODEL || 'muse-spark-1.3' }}
           LOCALE: ${{ matrix.locale }}
         run: python3 scripts/i18n-sync.py translate --locale "$LOCALE" --model "$MUSE_MODEL"
       - name: Remove Muse credentials
@@ -120,7 +142,7 @@ jobs:
   collect:
     needs: [prepare, translate]
     # Keep the languages that finished even when another runner failed.
-    if: ${{ always() && !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.locales != '[]' }}
+    if: ${{ always() && !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.translate == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -139,11 +161,12 @@ jobs:
       - name: Validate with the catalog tests
         # Built against Arch's Qt, like Tiroir's own CI. Mount the checkout
         # read-only and build in /tmp so the container leaves no root-owned
-        # build/ directory in the workspace.
+        # build/ directory in the workspace. The packages are every library
+        # CMakeLists.txt requires: a new one there goes here too.
         run: |
           docker run --rm -v "$PWD:/tiroir:ro" -w /tiroir archlinux:latest bash -euc '
             pacman -Syu --noconfirm --needed base-devel cmake \
-              fontconfig glib2 zlib \
+              fontconfig glib2 zlib tomlplusplus \
               qt6-base qt6-declarative >/dev/null
             cmake -S /tiroir -B /tmp/tiroir-build -DCMAKE_BUILD_TYPE=Release >/dev/null
             cmake --build /tmp/tiroir-build --target test_i18n -j"$(nproc)"

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # is translated in one pass over all of them, so a term reads the same in
 # Tiroir and its plugins, and each folder gets back only its own strings.
 CATALOGS = [ROOT / "src/i18n", *sorted(path.parent for path in ROOT.glob("plugins/*/i18n/en.json"))]
-MODEL = os.environ.get("MUSE_MODEL", "muse-spark-1.3-contributor")
+MODEL = os.environ.get("MUSE_MODEL", "muse-spark-1.3")
 MUSE = os.environ.get("MUSE_BIN", "muse")
 TIMEOUT = 600
 RETRIES = 2
@@ -93,6 +93,8 @@ def write_catalog(path, data):
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         stream.write(text)
+    # mkstemp's file is its owner's alone, and an installed catalog is everyone's.
+    os.chmod(temporary, 0o644)
     os.replace(temporary, path)
 
 
