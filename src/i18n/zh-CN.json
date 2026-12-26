@@ -17,12 +17,17 @@
   "%1 couldn't be started: %2": "无法启动 %1：%2",
   "%1 crashed.": "%1 已崩溃。",
   "%1 doesn't exist.": "%1 不存在。",
+  "%1 failed with code %2.": "%1 失败，代码 %2。",
+  "%1 failed: %2": "%1 失败：%2",
   "%1 free": "剩余 %1",
   "%1 has no record of where it came from.": "%1 没有来源记录。",
+  "%1 is already there": "%1 已在那里",
   "%1 is already under Home.": "%1 已在主目录中。",
   "%1 is ejected and safe to remove.": "%1 已弹出，可以安全移除。",
   "%1 is no longer there.": "%1 已不在此处。",
   "%1 isn't a folder.": "%1 不是文件夹。",
+  "%1 isn't a link": "%1 不是链接",
+  "%1 isn't in Tiroir yet": "Tiroir 尚不支持 %1",
   "%1 keeps at most %2 characters of a drive's name.": "%1 最多保留驱动器名称的 %2 个字符。",
   "%1 of %2": "%2 中的 %1",
   "%1 printed too much.": "%1 输出过多。",
@@ -30,17 +35,49 @@
   "%1 will be deleted permanently. This can't be undone.": "%1 将被永久删除。此操作无法撤销。",
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
+  "%1 → %2": "%1 → %2",
+  "%1 → %2: %3 already exists.": "%1 → %2：%3 已存在。",
+  "%1/s": "%1/秒",
   "%1: %2": "%1：%2",
+  "%1: a name has to stay inside this folder.": "%1：名称必须位于此文件夹内。",
+  "%1: the new name has to be a name inside %2.": "%1：新名称必须是 %2 内的名称。",
+  "%1:%2 left": "剩余 %1:%2",
+  "%Ln copied": {
+    "other": "已复制 %Ln 项"
+  },
+  "%Ln cut": {
+    "other": "已剪切 %Ln 项"
+  },
+  "%Ln failed": {
+    "other": "%Ln 项失败"
+  },
   "%Ln items": {
     "other": "%Ln 个项目"
+  },
+  "%Ln items left": {
+    "other": "剩余 %Ln 个项目"
   },
   "%Ln items will be deleted permanently. This can't be undone.": {
     "other": "%Ln 个项目将被永久删除。此操作无法撤销。"
   },
+  "%Ln matches": {
+    "other": "%Ln 个匹配项"
+  },
+  "%Ln selected": {
+    "other": "已选择 %Ln 项"
+  },
+  "%Ln tasks": {
+    "other": "%Ln 个任务"
+  },
+  "A command runs in a folder: this isn't one.": "命令需要在文件夹中运行，而这里不是文件夹。",
+  "A command, with %s for the selected files": "命令，用 %s 表示所选文件",
+  "A file dialog has no tabs.": "文件对话框没有标签页。",
   "A folder here is already called %1.": "此处已有一个名为 %1 的文件夹。",
   "A folder, or a server's address like sftp://host/": "文件夹，或 sftp://host/ 之类的服务器地址",
   "A name can't contain \"/\".": "名称不能包含“/”。",
+  "A name, ending with / for a folder": "名称，文件夹以 / 结尾",
   "A screenful up or down": "上翻或下翻一整页",
+  "A setting can't be read: %1": "无法读取某项设置：%1",
   "Add or remove one": "添加或移除一项",
   "Add the exported folder, as in nfs://%1/export.": "添加导出的文件夹，如 nfs://%1/export。",
   "Archive": "归档",
@@ -113,6 +150,7 @@
   "Couldn't copy %1.": "无法复制 %1。",
   "Couldn't copy the link %1.": "无法复制链接 %1。",
   "Couldn't create %1.": "无法创建 %1。",
+  "Couldn't create a file here.": "无法在此处创建文件。",
   "Couldn't create a folder here.": "无法在此处创建文件夹。",
   "Couldn't delete %Ln items.": {
     "other": "无法删除 %Ln 个项目。"
@@ -137,15 +175,28 @@
   "Couldn't open this PDF: %1": "无法打开此 PDF：%1",
   "Couldn't play this file: %1": "无法播放此文件：%1",
   "Couldn't read %1.": "无法读取 %1。",
+  "Couldn't read back what was edited: %1": "无法读取编辑后的内容：%1",
   "Couldn't read this picture.": "无法读取此图片。",
   "Couldn't recreate %1.": "无法重新创建 %1。",
   "Couldn't remove %1.": "无法移除 %1。",
+  "Couldn't rename %1 to %2.": "无法将 %1 重命名为 %2。",
   "Couldn't rename %1.": "无法重命名 %1。",
+  "Couldn't run %1": "无法运行 %1",
+  "Couldn't run %1: %2": "无法运行 %1：%2",
+  "Couldn't run the editor: %1": "无法运行编辑器：%1",
   "Couldn't save the hidden folders to %1.": "无法将隐藏文件夹保存到 %1。",
   "Couldn't save the pin order to %1.": "无法将固定顺序保存到 %1。",
   "Couldn't save the pin to %1.": "无法将固定项保存到 %1。",
   "Couldn't start a terminal: xdg-terminal-exec isn't installed.": "无法启动终端：未安装 xdg-terminal-exec。",
   "Couldn't unmount %1: %2": "无法卸载 %1：%2",
+  "Couldn't write a file to edit in: %1": "无法写入要编辑的文件：%1",
+  "Create": "创建",
+  "Create %Ln items": {
+    "other": "创建 %Ln 个项目"
+  },
+  "Create %Ln items?": {
+    "other": "创建 %Ln 个项目？"
+  },
   "Created": "创建时间",
   "Cut": "剪切",
   "Delete": "删除",
@@ -159,6 +210,7 @@
   "Deleting %Ln items…": {
     "other": "正在删除 %Ln 个项目…"
   },
+  "Details": "详情",
   "Devices": "设备",
   "Dimensions": "尺寸",
   "Dismiss": "忽略",
@@ -166,11 +218,15 @@
     "other": "对其他 %Ln 个冲突也执行此操作"
   },
   "Domain or workgroup": "域或工作组",
+  "Done: %1": "完成：%1",
   "Drives can't be changed without udisks2.": "没有 udisks2，无法修改驱动器。",
   "Drop to pin": "放下以固定",
   "Duplicate": "创建副本",
   "Duplicating %1: %2 of %3…": "正在创建副本 %1：%2 / %3…",
   "Duplicating %1…": "正在创建副本 %1…",
+  "Edit %Ln names": {
+    "other": "编辑 %Ln 个名称"
+  },
   "Eject": "弹出",
   "Emptied the trash: %Ln items deleted.": {
     "other": "已清空回收站：已删除 %Ln 个项目。"
@@ -183,6 +239,7 @@
     "other": "正在清空回收站：第 %L1 个，共 %Ln 个项目…"
   },
   "Emptying the trash…": "正在清空回收站…",
+  "End a search": "结束搜索",
   "Escape closes": "Escape 关闭",
   "Everything else": "其他",
   "Everything on this drive will be erased. This can't be undone.": "此驱动器上的所有内容都将被抹除。此操作无法撤销。",
@@ -199,8 +256,11 @@
   },
   "Extracting needs bsdtar, from the libarchive package.": "解压需要 libarchive 软件包中的 bsdtar。",
   "FAT32 can't have %1 in a drive's name.": "FAT32 的驱动器名称中不能包含 %1。",
+  "Failed: %1": "失败：%1",
   "Files": "文件",
+  "Files can't be made here.": "无法在此处创建文件。",
   "Files can't be pasted here.": "无法在此处粘贴文件。",
+  "Find a name here, down / up": "在此处查找名称，向下 / 向上",
   "First or last item": "首个或末个项目",
   "Fit to the window": "适应窗口",
   "Folder": "文件夹",
@@ -211,7 +271,6 @@
   "Folders can't be made here.": "无法在此处创建文件夹。",
   "Folders first": "文件夹优先",
   "Folders mixed in": "文件夹混排",
-  "Tiroir can't make that kind of drive.": "Tiroir 无法创建那种驱动器。",
   "For Linux only, keeping Linux's permissions.": "仅适用于 Linux，保留 Linux 权限。",
   "Format": "格式化",
   "Format Drive": "格式化驱动器",
@@ -223,16 +282,34 @@
   "Free space": "可用空间",
   "GVfs gave no local folder for the mount": "GVfs 未提供该挂载的本地文件夹",
   "Go home": "回到主文件夹",
+  "Go into the folder, in any view": "进入文件夹（任意视图）",
   "Go to the parent folder": "前往上级文件夹",
   "Hide": "隐藏",
   "Hide Hidden Files": "不显示隐藏文件",
   "Home": "主文件夹",
+  "In %1": "位于 %1",
+  "In the grid: the tile left, below, above, right": "网格中：左、下、上、右的图块",
+  "In the list: close or open a folder in place": "列表中：就地折叠或展开文件夹",
+  "Inside files in %1 and below": "%1 及其子文件夹中的文件内容",
   "Into a folder / back out": "进入文件夹 / 返回",
+  "Jump below / to a folder you've been to": "跳转到下方 / 去过的文件夹",
+  "Jump to a file or folder below": "跳转到下方的文件或文件夹",
+  "Jump to a folder you've been to": "跳转到去过的文件夹",
+  "Jumping to a file needs fd: install the fd package.": "跳转到文件需要 fd：请安装 fd 软件包。",
+  "Jumping to a folder needs zoxide: install the zoxide package.": "跳转到文件夹需要 zoxide：请安装 zoxide 软件包。",
   "Keep Both": "保留两者",
   "Keyboard shortcuts": "键盘快捷键",
   "Kind": "类型",
   "Leave the password out of the address; enter it when asked to sign in.": "不要在地址中填写密码，登录时再输入。",
+  "Left empty, the folder's name": "留空则使用文件夹名称",
+  "Letters of the folder": "文件夹名称中的字母",
+  "Letters of the name or the path": "名称或路径中的字母",
+  "Link %Ln items": {
+    "other": "链接 %Ln 个项目"
+  },
   "Link loop": "链接循环",
+  "Links can't be made here.": "无法在此处创建链接。",
+  "Listing…": "正在列出…",
   "Make Executable": "设为可执行",
   "Make Not Executable": "设为不可执行",
   "Making a preview…": "正在生成预览…",
@@ -271,6 +348,8 @@
   },
   "Moving around": "导航",
   "Name": "名称",
+  "Name the new files": "为新文件命名",
+  "Name this tab": "为此标签页命名",
   "New Folder": "新建文件夹",
   "New folder": "新建文件夹",
   "New window": "新建窗口",
@@ -282,8 +361,14 @@
   "No app is set up to open %1.": "未设置打开 %1 的应用。",
   "No applications found.": "未找到应用。",
   "No matches": "无匹配项",
+  "No more than %1 tabs at once.": "最多同时打开 %1 个标签页。",
+  "No name here holds %1": "此处没有包含 %1 的名称",
+  "No name was changed.": "没有更改任何名称。",
   "No preview for this type. Press ⏎ to open it.": "此类型无预览。按 ⏎ 打开。",
+  "Nothing is running": "没有正在运行的任务",
+  "Nothing is yanked to link to.": "没有已复制的项目可供链接。",
   "Nothing matches “%1”": "没有与“%1”匹配的内容",
+  "Nothing to find again: / looks for a name.": "没有可再次查找的内容：按 / 查找名称。",
   "Oldest": "最旧",
   "Oldest first": "最旧优先",
   "Only folders can be pinned.": "只能固定文件夹。",
@@ -345,6 +430,12 @@
   "Remember the password in the keyring": "在密钥环中记住密码",
   "Remove from the sidebar": "从侧边栏移除",
   "Rename": "重命名",
+  "Rename %Ln items": {
+    "other": "重命名 %Ln 个项目"
+  },
+  "Rename %Ln items?": {
+    "other": "重命名 %Ln 个项目？"
+  },
   "Rename…": "重命名…",
   "Replace": "替换",
   "Replace %1?": "替换 %1？",
@@ -368,12 +459,22 @@
   "Restoring %Ln items…": {
     "other": "正在还原 %Ln 个项目…"
   },
+  "Run": "运行",
+  "Run %1": "运行 %1",
+  "Run a command": "运行命令",
+  "Run a command in a terminal": "在终端中运行命令",
+  "Running this needs a terminal: install the xdg-terminal-exec package.": "运行此命令需要终端：请安装 xdg-terminal-exec 软件包。",
+  "Runs: %1": "将运行：%1",
   "Save": "保存",
+  "Scroll a page": "滚动一页",
+  "Scroll, or the file above / below": "滚动，或上一个 / 下一个文件",
   "Search %1": "搜索 %1",
   "Search %1 and below": "搜索 %1 及其子文件夹",
   "Search applications": "搜索应用",
   "Search by extension, alone or after a name": "按扩展名搜索，可单独输入或跟在名称后",
+  "Search inside the files below": "在下方的文件内容中搜索",
   "Search this folder and below": "搜索此文件夹及其子文件夹",
+  "Searching inside files needs ripgrep: install the ripgrep package.": "搜索文件内容需要 ripgrep：请安装 ripgrep 软件包。",
   "Searching…": "正在搜索…",
   "Select All": "全选",
   "Select a range": "选择范围",
@@ -386,6 +487,7 @@
   "Show as columns": "显示为列",
   "Show as grid": "显示为网格",
   "Show as list": "显示为列表",
+  "Show as yazi's three columns": "显示为 yazi 的三栏",
   "Show hidden files": "显示隐藏文件",
   "Show in Home": "在主文件夹中显示",
   "Show only what matches, as you type": "键入时仅显示匹配项",
@@ -394,9 +496,14 @@
   "Sign in": "登录",
   "Size": "大小",
   "Skip": "跳过",
+  "Smallest first": "最小优先",
   "Something is still using it.": "仍有程序正在使用它。",
+  "Sorted by extension": "按扩展名排序",
+  "Sorted by extension, Z to A": "按扩展名排序，Z 到 A",
   "Sorted by kind": "按类型排序",
   "Sorted by name": "按名称排序",
+  "Sorted by name, Z to A": "按名称排序，Z 到 A",
+  "Stopped %1": "已停止 %1",
   "Stopped after %L1 of %Ln items.": {
     "other": "在第 %L1 个后已停止，共 %Ln 个项目。"
   },
@@ -409,12 +516,19 @@
   "Stopped extracting; nothing was extracted.": "解压已停止；未解压任何内容。",
   "Stopped extracting; only part was extracted.": "解压已停止；仅解压了一部分。",
   "Stopped partway: part of %1 is restored, to %2.": "中途停止：%1 的一部分已还原到 %2。",
+  "Stopped; nothing was changed.": "已停止；未作任何更改。",
   "Target": "目标",
+  "Task manager": "任务管理器",
+  "Tasks": "任务",
   "That drive is gone.": "该驱动器已不存在。",
   "The drive couldn't be opened.": "无法打开该驱动器。",
   "The drive is gone.": "该驱动器已不存在。",
   "The drive stopped taking data (%1).": "该驱动器已停止接收数据（%1）。",
   "The drive was changed or removed.": "该驱动器已被更换或移除。",
+  "The editor stopped with code %1; nothing was changed.": "编辑器已退出，代码 %1；未作任何更改。",
+  "The editor stopped: %1": "编辑器已退出：%1",
+  "The new names (%1) are fewer than the old ones (%2); nothing was renamed.": "新名称（%1）少于旧名称（%2）；未重命名任何项目。",
+  "The next / previous name found": "下一个 / 上一个找到的名称",
   "The preview closed unexpectedly on %1.": "%1 的预览意外关闭。",
   "There's nothing in %1 to extract.": "%1 中没有可解压的内容。",
   "There's nothing to redo.": "没有可重做的操作。",
@@ -423,6 +537,9 @@
   "This computer can't make %1 drives.": "这台计算机无法创建 %1 驱动器。",
   "This folder is empty": "此文件夹为空",
   "This folder no longer exists.": "此文件夹已不存在。",
+  "Tiroir can't make that kind of drive.": "Tiroir 无法创建那种驱动器。",
+  "To %1": "到 %1",
+  "To the sidebar / back to the files": "转到侧边栏 / 返回文件",
   "Trash": "回收站",
   "Try again once the work under way is done.": "请等当前操作完成后再试。",
   "Type a path or a server's address": "输入路径或服务器地址",
@@ -451,6 +568,7 @@
   "Undo Duplicate": "撤销创建副本",
   "Undo Extract": "撤销解压",
   "Undo Move": "撤销移动",
+  "Undo New File": "撤销新建文件",
   "Undo New Folder": "撤销新建文件夹",
   "Undo Rename": "撤销重命名",
   "Undoing %L1 of %Ln items…": {
@@ -466,6 +584,7 @@
   "User": "用户",
   "View": "视图",
   "Views": "视图",
+  "Waiting": "等待中",
   "Window": "窗口",
   "Works almost anywhere, old cameras and car stereos too, but no file can be over 4 GB.": "几乎随处可用，老式相机和车载音响也能用，但单个文件不能超过 4 GB。",
   "Works with Mac, Windows and Linux, and holds big files.": "兼容 Mac、Windows 和 Linux，可存放大文件。",
@@ -483,5 +602,10 @@
   "right-click": "右键单击",
   "unknown error": "未知错误",
   "unsupported security scheme": "不支持的安全方案",
-  "“%1” already exists in %2.": "“%1”已存在于 %2 中。"
+  "yazi's keys": "yazi 的按键",
+  "yazi's three columns": "yazi 的三栏",
+  "“%1” already exists in %2.": "“%1”已存在于 %2 中。",
+  "…and %Ln more": {
+    "other": "…以及另外 %Ln 项"
+  }
 }

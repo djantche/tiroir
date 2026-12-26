@@ -17,12 +17,17 @@
   "%1 couldn't be started: %2": "%1 tidak dapat dimulakan: %2",
   "%1 crashed.": "%1 ranap.",
   "%1 doesn't exist.": "%1 tidak wujud.",
+  "%1 failed with code %2.": "%1 gagal dengan kod %2.",
+  "%1 failed: %2": "%1 gagal: %2",
   "%1 free": "%1 kosong",
   "%1 has no record of where it came from.": "%1 tiada rekod tentang asal usulnya.",
+  "%1 is already there": "%1 sudah ada di sana",
   "%1 is already under Home.": "%1 sudah berada di dalam Rumah.",
   "%1 is ejected and safe to remove.": "%1 telah dikeluarkan dan selamat untuk ditanggalkan.",
   "%1 is no longer there.": "%1 tiada lagi di sana.",
   "%1 isn't a folder.": "%1 bukan folder.",
+  "%1 isn't a link": "%1 bukan pautan",
+  "%1 isn't in Tiroir yet": "%1 belum ada dalam Tiroir",
   "%1 keeps at most %2 characters of a drive's name.": "%1 mengekalkan paling banyak %2 aksara bagi nama pemacu.",
   "%1 of %2": "%1 daripada %2",
   "%1 printed too much.": "%1 menghasilkan output yang terlalu banyak.",
@@ -30,17 +35,49 @@
   "%1 will be deleted permanently. This can't be undone.": "%1 akan dipadam secara kekal. Ini tidak boleh dibatalkan.",
   "%1 · %2": "%1 · %2",
   "%1 × %2": "%1 × %2",
+  "%1 → %2": "%1 → %2",
+  "%1 → %2: %3 already exists.": "%1 → %2: %3 sudah wujud.",
+  "%1/s": "%1/s",
   "%1: %2": "%1: %2",
+  "%1: a name has to stay inside this folder.": "%1: nama mesti kekal di dalam folder ini.",
+  "%1: the new name has to be a name inside %2.": "%1: nama baharu mestilah nama di dalam %2.",
+  "%1:%2 left": "berbaki %1:%2",
+  "%Ln copied": {
+    "other": "%Ln disalin"
+  },
+  "%Ln cut": {
+    "other": "%Ln dipotong"
+  },
+  "%Ln failed": {
+    "other": "%Ln gagal"
+  },
   "%Ln items": {
     "other": "%Ln item"
+  },
+  "%Ln items left": {
+    "other": "berbaki %Ln item"
   },
   "%Ln items will be deleted permanently. This can't be undone.": {
     "other": "%Ln item akan dipadam secara kekal. Ini tidak boleh dibatalkan."
   },
+  "%Ln matches": {
+    "other": "%Ln padanan"
+  },
+  "%Ln selected": {
+    "other": "%Ln dipilih"
+  },
+  "%Ln tasks": {
+    "other": "%Ln tugas"
+  },
+  "A command runs in a folder: this isn't one.": "Perintah dijalankan dalam folder, dan ini bukan folder.",
+  "A command, with %s for the selected files": "Perintah, dengan %s untuk fail yang dipilih",
+  "A file dialog has no tabs.": "Dialog fail tiada tab.",
   "A folder here is already called %1.": "Folder di sini sudah bernama %1.",
   "A folder, or a server's address like sftp://host/": "Sebuah folder, atau alamat pelayan seperti sftp://host/",
   "A name can't contain \"/\".": "Nama tidak boleh mengandungi \"/\".",
+  "A name, ending with / for a folder": "Nama, berakhir dengan / untuk folder",
   "A screenful up or down": "Satu skrin ke atas atau ke bawah",
+  "A setting can't be read: %1": "Satu tetapan tidak dapat dibaca: %1",
   "Add or remove one": "Tambah atau buang satu",
   "Add the exported folder, as in nfs://%1/export.": "Tambah folder yang dieksport, seperti nfs://%1/export.",
   "Archive": "Arkib",
@@ -113,6 +150,7 @@
   "Couldn't copy %1.": "Tidak dapat menyalin %1.",
   "Couldn't copy the link %1.": "Tidak dapat menyalin pautan %1.",
   "Couldn't create %1.": "Tidak dapat mencipta %1.",
+  "Couldn't create a file here.": "Tidak dapat mencipta fail di sini.",
   "Couldn't create a folder here.": "Tidak dapat mencipta folder di sini.",
   "Couldn't delete %Ln items.": {
     "other": "Tidak dapat memadam %Ln item."
@@ -137,15 +175,28 @@
   "Couldn't open this PDF: %1": "Tidak dapat membuka PDF ini: %1",
   "Couldn't play this file: %1": "Tidak dapat memainkan fail ini: %1",
   "Couldn't read %1.": "Tidak dapat membaca %1.",
+  "Couldn't read back what was edited: %1": "Tidak dapat membaca semula hasil suntingan: %1",
   "Couldn't read this picture.": "Tidak dapat membaca gambar ini.",
   "Couldn't recreate %1.": "Tidak dapat mencipta semula %1.",
   "Couldn't remove %1.": "Tidak dapat membuang %1.",
+  "Couldn't rename %1 to %2.": "Tidak dapat menukar nama %1 kepada %2.",
   "Couldn't rename %1.": "Tidak dapat menamakan semula %1.",
+  "Couldn't run %1": "Tidak dapat menjalankan %1",
+  "Couldn't run %1: %2": "Tidak dapat menjalankan %1: %2",
+  "Couldn't run the editor: %1": "Tidak dapat menjalankan editor: %1",
   "Couldn't save the hidden folders to %1.": "Tidak dapat menyimpan folder tersembunyi ke %1.",
   "Couldn't save the pin order to %1.": "Tidak dapat menyimpan susunan sematan ke %1.",
   "Couldn't save the pin to %1.": "Tidak dapat menyimpan pin ke %1.",
   "Couldn't start a terminal: xdg-terminal-exec isn't installed.": "Tidak dapat memulakan terminal: xdg-terminal-exec tidak dipasang.",
   "Couldn't unmount %1: %2": "Tidak dapat menyahlekap %1: %2",
+  "Couldn't write a file to edit in: %1": "Tidak dapat menulis fail untuk disunting: %1",
+  "Create": "Cipta",
+  "Create %Ln items": {
+    "other": "Cipta %Ln item"
+  },
+  "Create %Ln items?": {
+    "other": "Cipta %Ln item?"
+  },
   "Created": "Dicipta",
   "Cut": "Potong",
   "Delete": "Padam",
@@ -159,6 +210,7 @@
   "Deleting %Ln items…": {
     "other": "Memadam %Ln item…"
   },
+  "Details": "Butiran",
   "Devices": "Peranti",
   "Dimensions": "Dimensi",
   "Dismiss": "Abai",
@@ -166,11 +218,15 @@
     "other": "Lakukan ini untuk %Ln pertembungan lain"
   },
   "Domain or workgroup": "Domain atau kumpulan kerja",
+  "Done: %1": "Selesai: %1",
   "Drives can't be changed without udisks2.": "Pemacu tidak boleh diubah tanpa udisks2.",
   "Drop to pin": "Lepaskan untuk pin",
   "Duplicate": "Gandakan",
   "Duplicating %1: %2 of %3…": "Menggandakan %1: %2 daripada %3…",
   "Duplicating %1…": "Menggandakan %1…",
+  "Edit %Ln names": {
+    "other": "Sunting %Ln nama"
+  },
   "Eject": "Keluarkan",
   "Emptied the trash: %Ln items deleted.": {
     "other": "Tong sampah dikosongkan: %Ln item dipadam."
@@ -183,6 +239,7 @@
     "other": "Mengosongkan tong sampah: %L1 daripada %Ln item…"
   },
   "Emptying the trash…": "Mengosongkan tong sampah…",
+  "End a search": "Tamatkan carian",
   "Escape closes": "Escape menutup",
   "Everything else": "Lain-lain",
   "Everything on this drive will be erased. This can't be undone.": "Semua kandungan pada pemacu ini akan dipadamkan. Ini tidak boleh dibatalkan.",
@@ -199,8 +256,11 @@
   },
   "Extracting needs bsdtar, from the libarchive package.": "Pengekstrakan memerlukan bsdtar, daripada pakej libarchive.",
   "FAT32 can't have %1 in a drive's name.": "FAT32 tidak boleh mempunyai %1 dalam nama pemacu.",
+  "Failed: %1": "Gagal: %1",
   "Files": "Fail",
+  "Files can't be made here.": "Fail tidak boleh dicipta di sini.",
   "Files can't be pasted here.": "Fail tidak boleh ditampal di sini.",
+  "Find a name here, down / up": "Cari nama di sini, ke bawah / ke atas",
   "First or last item": "Item pertama atau terakhir",
   "Fit to the window": "Sesuaikan dengan tetingkap",
   "Folder": "Folder",
@@ -211,7 +271,6 @@
   "Folders can't be made here.": "Folder tidak boleh dibuat di sini.",
   "Folders first": "Folder dahulu",
   "Folders mixed in": "Folder bercampur",
-  "Tiroir can't make that kind of drive.": "Tiroir tidak dapat membuat pemacu jenis itu.",
   "For Linux only, keeping Linux's permissions.": "Untuk Linux sahaja, mengekalkan kebenaran Linux.",
   "Format": "Format",
   "Format Drive": "Format Pemacu",
@@ -223,16 +282,34 @@
   "Free space": "Ruang kosong",
   "GVfs gave no local folder for the mount": "GVfs tidak memberikan folder tempatan untuk pelekap",
   "Go home": "Pergi ke Rumah",
+  "Go into the folder, in any view": "Masuk ke folder, dalam mana-mana paparan",
   "Go to the parent folder": "Pergi ke folder induk",
   "Hide": "Sembunyikan",
   "Hide Hidden Files": "Sembunyikan Fail Tersembunyi",
   "Home": "Rumah",
+  "In %1": "Dalam %1",
+  "In the grid: the tile left, below, above, right": "Dalam grid: jubin di kiri, bawah, atas, kanan",
+  "In the list: close or open a folder in place": "Dalam senarai: tutup atau buka folder di tempatnya",
+  "Inside files in %1 and below": "Di dalam fail dalam %1 dan subfoldernya",
   "Into a folder / back out": "Masuk ke folder / keluar semula",
+  "Jump below / to a folder you've been to": "Lompat ke bawah / ke folder yang pernah dibuka",
+  "Jump to a file or folder below": "Lompat ke fail atau folder di bawah",
+  "Jump to a folder you've been to": "Lompat ke folder yang pernah dibuka",
+  "Jumping to a file needs fd: install the fd package.": "Melompat ke fail memerlukan fd: pasang pakej fd.",
+  "Jumping to a folder needs zoxide: install the zoxide package.": "Melompat ke folder memerlukan zoxide: pasang pakej zoxide.",
   "Keep Both": "Kekalkan Kedua-duanya",
   "Keyboard shortcuts": "Pintasan papan kekunci",
   "Kind": "Jenis",
   "Leave the password out of the address; enter it when asked to sign in.": "Jangan sertakan kata laluan dalam alamat; masukkannya apabila diminta log masuk.",
+  "Left empty, the folder's name": "Jika kosong, nama folder",
+  "Letters of the folder": "Huruf daripada nama folder",
+  "Letters of the name or the path": "Huruf daripada nama atau laluan",
+  "Link %Ln items": {
+    "other": "Pautkan %Ln item"
+  },
   "Link loop": "Gelung Pautan",
+  "Links can't be made here.": "Pautan tidak boleh dicipta di sini.",
+  "Listing…": "Menyenaraikan…",
   "Make Executable": "Jadikan Boleh Laksana",
   "Make Not Executable": "Jadikan Tidak Boleh Laksana",
   "Making a preview…": "Membuat pratonton…",
@@ -271,6 +348,8 @@
   },
   "Moving around": "Pergerakan",
   "Name": "Nama",
+  "Name the new files": "Namakan fail baharu",
+  "Name this tab": "Namakan tab ini",
   "New Folder": "Folder Baharu",
   "New folder": "Folder baharu",
   "New window": "Tetingkap baharu",
@@ -282,8 +361,14 @@
   "No app is set up to open %1.": "Tiada aplikasi ditetapkan untuk membuka %1.",
   "No applications found.": "Tiada aplikasi ditemui.",
   "No matches": "Tiada padanan",
+  "No more than %1 tabs at once.": "Tidak lebih daripada %1 tab serentak.",
+  "No name here holds %1": "Tiada nama di sini yang mengandungi %1",
+  "No name was changed.": "Tiada nama yang diubah.",
   "No preview for this type. Press ⏎ to open it.": "Tiada pratonton untuk jenis ini. Tekan ⏎ untuk membukanya.",
+  "Nothing is running": "Tiada yang sedang berjalan",
+  "Nothing is yanked to link to.": "Tiada yang disalin untuk dipautkan.",
   "Nothing matches “%1”": "Tiada yang sepadan dengan “%1”",
+  "Nothing to find again: / looks for a name.": "Tiada yang boleh dicari semula: / mencari nama.",
   "Oldest": "Terlama",
   "Oldest first": "Terlama dahulu",
   "Only folders can be pinned.": "Hanya folder boleh dipin.",
@@ -345,6 +430,12 @@
   "Remember the password in the keyring": "Ingat kata laluan dalam rantai kunci",
   "Remove from the sidebar": "Alih keluar dari bar sisi",
   "Rename": "Tukar Nama",
+  "Rename %Ln items": {
+    "other": "Tukar nama %Ln item"
+  },
+  "Rename %Ln items?": {
+    "other": "Tukar nama %Ln item?"
+  },
   "Rename…": "Tukar Nama…",
   "Replace": "Ganti",
   "Replace %1?": "Gantikan %1?",
@@ -368,12 +459,22 @@
   "Restoring %Ln items…": {
     "other": "Memulihkan %Ln item…"
   },
+  "Run": "Jalankan",
+  "Run %1": "Jalankan %1",
+  "Run a command": "Jalankan perintah",
+  "Run a command in a terminal": "Jalankan perintah dalam terminal",
+  "Running this needs a terminal: install the xdg-terminal-exec package.": "Ini memerlukan terminal: pasang pakej xdg-terminal-exec.",
+  "Runs: %1": "Menjalankan: %1",
   "Save": "Simpan",
+  "Scroll a page": "Tatal satu halaman",
+  "Scroll, or the file above / below": "Tatal, atau fail di atas / bawah",
   "Search %1": "Cari %1",
   "Search %1 and below": "Cari dalam %1 dan subfoldernya",
   "Search applications": "Cari aplikasi",
   "Search by extension, alone or after a name": "Cari mengikut sambungan, bersendirian atau selepas nama",
+  "Search inside the files below": "Cari di dalam fail di bawah",
   "Search this folder and below": "Cari dalam folder ini dan subfoldernya",
+  "Searching inside files needs ripgrep: install the ripgrep package.": "Mencari di dalam fail memerlukan ripgrep: pasang pakej ripgrep.",
   "Searching…": "Mencari…",
   "Select All": "Pilih Semua",
   "Select a range": "Pilih julat",
@@ -386,6 +487,7 @@
   "Show as columns": "Paparkan sebagai lajur",
   "Show as grid": "Paparkan sebagai grid",
   "Show as list": "Paparkan sebagai senarai",
+  "Show as yazi's three columns": "Paparkan sebagai tiga lajur yazi",
   "Show hidden files": "Paparkan fail tersembunyi",
   "Show in Home": "Tunjukkan dalam Laman Utama",
   "Show only what matches, as you type": "Tunjuk hanya yang sepadan semasa anda menaip",
@@ -394,9 +496,14 @@
   "Sign in": "Log masuk",
   "Size": "Saiz",
   "Skip": "Langkau",
+  "Smallest first": "Terkecil dahulu",
   "Something is still using it.": "Sesuatu masih menggunakannya.",
+  "Sorted by extension": "Diisih mengikut sambungan",
+  "Sorted by extension, Z to A": "Diisih mengikut sambungan, Z ke A",
   "Sorted by kind": "Diisih mengikut jenis",
   "Sorted by name": "Diisih mengikut nama",
+  "Sorted by name, Z to A": "Diisih mengikut nama, Z ke A",
+  "Stopped %1": "%1 dihentikan",
   "Stopped after %L1 of %Ln items.": {
     "other": "Berhenti selepas %L1 daripada %Ln item."
   },
@@ -409,12 +516,19 @@
   "Stopped extracting; nothing was extracted.": "Berhenti mengekstrak; tiada apa-apa diekstrak.",
   "Stopped extracting; only part was extracted.": "Berhenti mengekstrak; hanya sebahagian diekstrak.",
   "Stopped partway: part of %1 is restored, to %2.": "Berhenti di tengah jalan: sebahagian daripada %1 telah dipulihkan ke %2.",
+  "Stopped; nothing was changed.": "Dihentikan; tiada yang diubah.",
   "Target": "Sasaran",
+  "Task manager": "Pengurus tugas",
+  "Tasks": "Tugas",
   "That drive is gone.": "Pemacu tersebut sudah tiada.",
   "The drive couldn't be opened.": "Pemacu itu tidak dapat dibuka.",
   "The drive is gone.": "Pemacu itu sudah tiada.",
   "The drive stopped taking data (%1).": "Pemacu itu berhenti menerima data (%1).",
   "The drive was changed or removed.": "Pemacu itu telah ditukar atau dikeluarkan.",
+  "The editor stopped with code %1; nothing was changed.": "Editor berhenti dengan kod %1; tiada yang diubah.",
+  "The editor stopped: %1": "Editor berhenti: %1",
+  "The new names (%1) are fewer than the old ones (%2); nothing was renamed.": "Nama baharu (%1) kurang daripada nama lama (%2); tiada yang ditukar nama.",
+  "The next / previous name found": "Nama seterusnya / sebelumnya yang ditemui",
   "The preview closed unexpectedly on %1.": "Pratonton untuk %1 ditutup secara tidak dijangka.",
   "There's nothing in %1 to extract.": "Tiada apa-apa dalam %1 untuk diekstrak.",
   "There's nothing to redo.": "Tiada apa-apa untuk dibuat semula.",
@@ -423,6 +537,9 @@
   "This computer can't make %1 drives.": "Komputer ini tidak dapat membuat pemacu %1.",
   "This folder is empty": "Folder ini kosong",
   "This folder no longer exists.": "Folder ini tidak lagi wujud.",
+  "Tiroir can't make that kind of drive.": "Tiroir tidak dapat membuat pemacu jenis itu.",
+  "To %1": "Ke %1",
+  "To the sidebar / back to the files": "Ke bar sisi / kembali ke fail",
   "Trash": "Tong Sampah",
   "Try again once the work under way is done.": "Cuba lagi setelah kerja yang sedang berjalan selesai.",
   "Type a path or a server's address": "Taip laluan atau alamat pelayan",
@@ -451,6 +568,7 @@
   "Undo Duplicate": "Buat Asal Penduaan",
   "Undo Extract": "Buat Asal Pengekstrakan",
   "Undo Move": "Buat Asal Pemindahan",
+  "Undo New File": "Buat Asal Fail Baharu",
   "Undo New Folder": "Buat Asal Folder Baharu",
   "Undo Rename": "Buat Asal Pertukaran Nama",
   "Undoing %L1 of %Ln items…": {
@@ -466,6 +584,7 @@
   "User": "Pengguna",
   "View": "Paparan",
   "Views": "Paparan",
+  "Waiting": "Menunggu",
   "Window": "Tetingkap",
   "Works almost anywhere, old cameras and car stereos too, but no file can be over 4 GB.": "Berfungsi hampir di mana-mana, termasuk kamera lama dan stereo kereta, tetapi tiada fail boleh melebihi 4 GB.",
   "Works with Mac, Windows and Linux, and holds big files.": "Berfungsi dengan Mac, Windows dan Linux, serta boleh menyimpan fail besar.",
@@ -483,5 +602,10 @@
   "right-click": "klik kanan",
   "unknown error": "ralat tidak diketahui",
   "unsupported security scheme": "skim keselamatan tidak disokong",
-  "“%1” already exists in %2.": "“%1” sudah wujud dalam %2."
+  "yazi's keys": "Kekunci yazi",
+  "yazi's three columns": "Tiga lajur yazi",
+  "“%1” already exists in %2.": "“%1” sudah wujud dalam %2.",
+  "…and %Ln more": {
+    "other": "…dan %Ln lagi"
+  }
 }
