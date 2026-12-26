@@ -26,7 +26,8 @@ jobs:
       - name: Install the package's dependencies
         # Tiroir has no recipe of its own yet, and Folio's, which it is forked from, lists the same dependencies, so CI reads that one rather than keeping a copy.
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/folio/PKGBUILD" -o "$RUNNER_TEMP/PKGBUILD"
+          # GitHub answers a passing 503 now and then, which shouldn't fail the run.
+          curl -fsSL --retry 6 --retry-all-errors --retry-max-time 180 "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/folio/PKGBUILD" -o "$RUNNER_TEMP/PKGBUILD"
           source "$RUNNER_TEMP/PKGBUILD"
           deps=("${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}")
           # tomlplusplus is Tiroir's own, for yazi's keymap.toml, until it has a recipe.
