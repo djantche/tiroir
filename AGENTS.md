@@ -27,7 +27,8 @@ The owner doesn't write Rust or C++ daily: explain choices in plain terms, keep 
 - Tabs: Ctrl+W closes one (Ctrl+C copies), the last one closing the window; `q` closes the window. One tab on each launch, none restored. The strip is under the path and shows from two tabs on.
 - Proposals still to confirm with the owner are listed under *Open questions* in `plans/tiroir.md`; don't build on them before they move here.
 - Configuration is yazi's format, read from Tiroir's own folder: `~/.config/tiroir/keymap.toml` and `yazi.toml` (same sections, keys, `prepend_keymap`/`append_keymap` and rules as yazi, so `cp ~/.config/yazi/*.toml ~/.config/tiroir/` works). yazi's preset files are the built-in defaults. Colors always come from the Omarchy theme, never from yazi's `theme.toml`. TOML is parsed with toml++ (`tomlplusplus`, header-only, in Arch's extra).
-- Kept from Folio: the 50-language translation pipeline, the xdg-desktop-portal file chooser (`tiroir chooser`), drives and SFTP through GIO, and the plugin system with its four plugins (Dropbox, LocalSend, Tailscale, Transcode). Tailnet machines in the sidebar come from the Tailscale plugin.
+- Translations are written by hand and added with `scripts/i18n-sync.py` (see `docs/i18n.md`): no translation service, API key or scheduled workflow. A missing one shows in English and never fails CI.
+- Kept from Folio: the 50 languages, the xdg-desktop-portal file chooser (`tiroir chooser`), drives and SFTP through GIO, and the plugin system with its four plugins (Dropbox, LocalSend, Tailscale, Transcode). Tailnet machines in the sidebar come from the Tailscale plugin.
 - Code, comments, commit messages and docs are in English. The owner talks in French.
 
 ## Layout
